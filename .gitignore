@@ -1,0 +1,7 @@
+node_modules/
+.env
+.env.*
+publisher.json
+publisher.local.json
+examples/output/
+.playwright-cli/

@@ -1,0 +1,28 @@
+{
+  "name": "standalone-html-publisher",
+  "version": "2026.11.1",
+  "release": { "build": 1 },
+  "private": true,
+  "description": "Build, verify, and publish self-contained offline HTML from Markdown.",
+  "license": "MIT",
+  "engines": { "node": ">=24" },
+  "type": "module",
+  "scripts": {
+    "build": "node src/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "compare-screenshots": "node test/compare-screenshots.mjs",
+    "verify": "node src/verify.mjs",
+    "publish": "node src/build.mjs --publish"
+  },
+  "dependencies": {
+    "@fontsource/source-serif-4": "^5.3.1",
+    "@fontsource/vazirmatn": "^5.3.0",
+    "harfbuzzjs": "^1.6.4",
+    "katex": "^0.19.1",
+    "markdown-it": "^15.0.3",
+    "mermaid": "^12.4.0",
+    "playwright-core": "1.65.1",
+    "shiki": "^4.6.0",
+    "subset-font": "^2.9.0"
+  }
+}

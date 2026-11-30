@@ -1,0 +1,99 @@
+/* Windows high contrast: keep panels and the correct answer distinguishable without colour. */
+@media (forced-colors: active) {
+  .doc .answer,
+  .doc .solution,
+  .doc .choice-correct,
+  .doc blockquote,
+  .code {
+    border: 1px solid CanvasText;
+  }
+
+  .doc .choice-correct {
+    outline: 2px solid Highlight;
+  }
+
+  [data-answers='hidden']:not([data-printing]) .choices[data-answer]:not([data-shown]) .choice-correct {
+    border-color: transparent;
+    outline: none;
+  }
+
+  [data-theme='dark'] .figure-frame > * {
+    filter: none;
+  }
+}
+
+@media print {
+  :root,
+  :root[data-theme='dark'] {
+    color-scheme: light;
+    --page: #fff;
+    --ink: #000;
+    --ink2: #222;
+    --ink3: #444;
+    --surface: #fff;
+    --surface2: #f2f2f2;
+    --heading: #111;
+    --accent: #242424;
+    --correct: #15552e;
+    --correct-surface: #eef5ee;
+    --u: 10.5pt;
+  }
+
+  .bar,
+  .expand-figure,
+  .viewer,
+  .toc,
+  .skip,
+  .reveal-toggle,
+  .reveal-choice,
+  .figure-pan-hint {
+    display: none !important;
+  }
+
+  .page {
+    width: auto;
+    display: block;
+  }
+
+  .has-margin .doc > .fig-margin {
+    float: none;
+    width: min(100%, var(--fig-w));
+    margin: 0.4em 0 1.6em;
+  }
+
+  [data-theme='dark'] .figure-frame > * {
+    filter: none;
+  }
+
+  .shiki,
+  .shiki span {
+    color: var(--shiki-light) !important;
+  }
+
+  .code-body code {
+    white-space: pre-wrap;
+  }
+
+  .math,
+  .figure-frame {
+    overflow: visible;
+  }
+
+  .figure-frame > svg,
+  .figure-frame > img {
+    min-width: 0;
+  }
+
+  .figure,
+  .code,
+  .math,
+  .answer,
+  .choices {
+    break-inside: avoid;
+  }
+
+  .doc h2,
+  .doc h3 {
+    break-after: avoid;
+  }
+}
