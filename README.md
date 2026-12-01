@@ -8,7 +8,7 @@ Open either saved file in a browser.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/field-reference-dark.png">
-  <img src="docs/media/field-reference-light.png" width="680" height="616" alt="Field measurement reference showing a ruler at 125 centimetres and its conversion to 1.25 metres.">
+  <img src="docs/media/field-reference-light.png" alt="Field measurement reference showing a ruler at 125 centimetres and its conversion to 1.25 metres.">
 </picture>
 
 [Light preview](docs/media/field-reference-light.png) · [Dark preview](docs/media/field-reference-dark.png) · [Example sources](examples/content/)
