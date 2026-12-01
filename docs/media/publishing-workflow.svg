@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="140" viewBox="0 0 720 140" role="img" aria-labelledby="title">
+  <title id="title">Build, then Verify, then Publish</title>
+  <style>
+    .paper { fill: #edf3fc; }
+    .rail { fill: none; stroke: #7188ad; stroke-width: 2; }
+    .step { fill: #172c50; font: 600 40px Georgia, serif; }
+    .check { fill: #1f4fcc; }
+    .station { fill: #edf3fc; stroke: #536e96; stroke-width: 2; }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #151f35; }
+      .rail { stroke: #778fb9; }
+      .step { fill: #eff4ff; }
+      .check { fill: #a9c1ff; }
+      .station { fill: #151f35; stroke: #9bb0d2; }
+    }
+  </style>
+  <rect class="paper" width="720" height="140" rx="8"/>
+  <path class="rail" d="M121 42h478M232 36l6 6-6 6m235-12 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle class="station" cx="121" cy="42" r="8"/>
+  <circle class="check" cx="360" cy="42" r="8"/>
+  <circle class="station" cx="599" cy="42" r="8"/>
+  <g class="step" text-anchor="middle">
+    <text x="121" y="104">Build</text>
+    <text class="check" x="360" y="104">Verify</text>
+    <text x="599" y="104">Publish</text>
+  </g>
+</svg>

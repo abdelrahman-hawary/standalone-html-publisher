@@ -1,6 +1,14 @@
 {
   "source": "content",
   "destination": "output",
-  "collections": [{ "code": "DEMO", "title": "Publisher examples" }],
-  "pilot": ["field-reference", "practice"]
+  "collections": [
+    {
+      "code": "FIELD",
+      "title": "Measurement handbook"
+    }
+  ],
+  "pilot": [
+    "field-reference",
+    "measurement-exercises"
+  ]
 }

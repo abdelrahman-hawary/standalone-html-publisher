@@ -1,8 +1,7 @@
-# Publisher engineering
+# Maintaining the publisher
 
-- Keep sources read-only and preserve their text, code, TeX, attribution, and figures.
-- Produce reproducible, self-contained HTML with no resource requests when opened.
-- Keep private collection configuration and generated output outside version control.
-- Stage a build, verify the staged bytes, and use the publish command to install them.
-- Keep reading controls keyboard accessible. Check theme contrast, focus, browser zoom, and mobile reflow.
-- For visual changes, render representative pages and have an independent reviewer inspect the screenshots.
+- Treat Markdown and figure assets as read-only. Preserve source text, code, TeX, attribution, and figure content in the output.
+- Keep private configuration and locally generated collections outside version control. Use only the public example sources in repository previews and demonstration downloads.
+- Build into a separate directory, verify the staged documents, and install those exact files with the publish command.
+- Check keyboard access, focus, contrast, browser zoom, and narrow layouts when changing the reader.
+- Render visual changes at representative widths and have an independent reviewer inspect the captures before publishing.

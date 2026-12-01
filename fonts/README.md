@@ -1,25 +1,20 @@
-# Fonts
+# Embedded fonts
 
-Fonts are vendored so that every build embeds the same glyphs, whatever is installed on the
-machine. The build subsets each face to the characters the corpus uses and inlines it as WOFF2.
+The publisher embeds WOFF2 subsets of the typefaces used by the documents. Keeping the font files and their layout metrics with the build makes rendering independent of the reader’s system fonts.
 
-| File | Family as embedded | Version | License | Source |
-| --- | --- | --- | --- | --- |
-| `Inter-Regular.ttf`, `Inter-Italic.ttf`, `Inter-SemiBold.ttf` | Inter 400, 400 italic, 600 (text) | 4.001 | SIL OFL 1.1 (`licenses/Inter-OFL.txt`) | rsms/inter 4.001 (git 9221beed3), from the local font install |
-| `JetBrainsMono-Regular.otf` | JetBrains Mono 400 (code) | 2.304 | SIL OFL 1.1 (`licenses/JetBrainsMono-OFL.txt`) | Fedora `jetbrains-mono-fonts` |
-| `NotoSansMath-Regular.ttf` | Notes Symbols (symbols Inter lacks) | 3.000 | SIL OFL 1.1 (`licenses/Noto-LICENSE.txt`) | Fedora `google-noto-sans-math-fonts` |
-| `DejaVuSansMono.ttf` | Notes Mono Fallback (symbols JetBrains Mono lacks) | 2.37 | Bitstream Vera / public domain (`licenses/DejaVu-LICENSE.txt`) | freedesktop.org runtime 25.08 |
-| `DejaVuSans.ttf`, `DejaVuSans-Bold.ttf` | DejaVu Sans (figures) and gap fill for other figure families | 2.37 | as above | freedesktop.org runtime 25.08 |
-| `LiberationSans-Regular.ttf`, `-Bold.ttf`, `-BoldItalic.ttf` | Liberation Sans and Helvetica (figures; metric-compatible with Arial/Helvetica) | 2.1.5 | SIL OFL 1.1 (`licenses/LiberationSans-LICENSE.txt`) | Fedora `liberation-sans-fonts` |
-| `OpenSans-Semibold.ttf`, `OpenSans-Bold.ttf` | Open Sans (figures) | 1.10 | Apache 2.0 (`licenses/OpenSans-LICENSE.txt`) | Fedora `open-sans-fonts` |
+## Vendored faces
 
-Source Serif 4 400, 600 and 400 italic (prose and headings), Vazirmatn (Arabic) and the KaTeX
-math fonts come from their npm packages, pinned with registry integrity hashes in
-`package-lock.json`. The build uses the static Source Serif 4 instances. An optical-size
-variable candidate showed inconsistent spacing in Chromium on Linux during visual trials.
+| Typeface | Version | Use in the publisher | License |
+| --- | --- | --- | --- |
+| [Inter](https://github.com/rsms/inter) | 4.001 | Controls, labels, and Latin fallback | [SIL Open Font License 1.1](licenses/Inter-OFL.txt) |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | 2.304 | Code listings and inline code | [SIL Open Font License 1.1](licenses/JetBrainsMono-OFL.txt) |
+| [Noto Sans Math](https://github.com/notofonts/math) | 3.000 | Additional technical symbols, embedded as Notes Symbols | [SIL Open Font License 1.1](licenses/Noto-LICENSE.txt) |
+| [DejaVu](https://dejavu-fonts.github.io/) | 2.37 | DejaVu Sans for figures and missing figure glyphs. DejaVu Sans Mono is embedded as Notes Mono Fallback. | [Bitstream Vera and public-domain notices](licenses/DejaVu-LICENSE.txt) |
+| [Liberation Sans](https://github.com/liberationfonts/liberation-fonts) | 2.1.5 | Figure text, including SVGs that request Helvetica | [SIL Open Font License 1.1](licenses/LiberationSans-LICENSE.txt) |
+| [Open Sans](https://github.com/googlefonts/opensans) | 1.10 | Figure text in semibold and bold | [Apache License 2.0](licenses/OpenSans-LICENSE.txt) |
 
-Figure faces are registered under the family names the SVG figures already request, so the
-figures render with the metrics they were drawn with and the SVG files stay untouched. Where a
-figure family lacks a glyph (Liberation Sans has no `∠` or `⇒`), DejaVu Sans supplies exactly
-those characters through `unicode-range`. The build stops if any character in the corpus has
-no embedded glyph.
+## Package fonts
+
+Static Source Serif 4 supplies the prose and main headings, Vazirmatn supplies Arabic text, and KaTeX supplies its math faces. Their npm packages and integrity hashes are recorded in [`package-lock.json`](../package-lock.json).
+
+SVG figures keep the family names specified in their source. The build assigns the required fallback glyphs with `unicode-range` and reports characters it cannot cover. Generated HTML includes the applicable font notices.

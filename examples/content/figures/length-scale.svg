@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="154" viewBox="0 0 740 154">
+  <rect x="46" y="71" width="648" height="69" rx="4" fill="#edf3fc" stroke="#61789e" stroke-width="1.5"/>
+  <path d="M70 72v27 M85 72v12 M100 72v12 M115 72v12 M130 72v12 M145 72v20 M160 72v12 M175 72v12 M190 72v12 M205 72v12 M220 72v27 M235 72v12 M250 72v12 M265 72v12 M280 72v12 M295 72v20 M310 72v12 M325 72v12 M340 72v12 M355 72v12 M370 72v27 M385 72v12 M400 72v12 M415 72v12 M430 72v12 M460 72v12 M475 72v12 M490 72v12 M505 72v12 M520 72v27 M535 72v12 M550 72v12 M565 72v12 M580 72v12 M595 72v20 M610 72v12 M625 72v12 M640 72v12 M655 72v12 M670 72v27" fill="none" stroke="#476087" stroke-width="1.4"/>
+  <g font-family="DejaVu Sans, sans-serif" font-size="22" fill="#1a335a" text-anchor="middle">
+    <text x="70" y="123">100</text>
+    <text x="220" y="123">110</text>
+    <text x="370" y="123">120</text>
+    <text x="520" y="123">130</text>
+    <text x="670" y="123">140</text>
+  </g>
+  <path d="M445 67v34" fill="none" stroke="#1f4fcc" stroke-width="3"/>
+  <path d="M436 59h18l-9 13z" fill="#1f4fcc"/>
+  <rect x="384" y="17" width="122" height="40" rx="4" fill="#1f4fcc"/>
+  <text x="445" y="44" font-family="DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#fff" text-anchor="middle">125 cm</text>
+</svg>

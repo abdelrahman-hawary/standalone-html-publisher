@@ -3,7 +3,7 @@
   "version": "2026.11.1",
   "release": { "build": 1 },
   "private": true,
-  "description": "Build, verify, and publish self-contained offline HTML from Markdown.",
+  "description": "Publish self-contained HTML from Markdown, with browser verification before distribution.",
   "license": "MIT",
   "engines": { "node": ">=24" },
   "type": "module",
