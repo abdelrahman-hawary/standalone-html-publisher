@@ -2,154 +2,15 @@
 // and light semantic markup for multiple-choice options and answer/solution blocks.
 import path from 'node:path';
 import MarkdownIt from 'markdown-it';
-import katex from 'katex';
-import { createHighlighter } from 'shiki';
-import { escapeHtml, renderImage, svgFigure } from './figures.mjs';
-import { mix, readable } from './palette.mjs';
+import { renderImage, svgFigure } from './figures.mjs';
+import { escapeHtml } from './html.mjs';
+import { installMath } from './math.mjs';
+import { createCodeRenderer } from './code.mjs';
+import { mix } from './theme.mjs';
 
-const HIGHLIGHTED = new Set(['java', 'sql', 'json']);
-
-// Shiki's GitHub themes assume their own backgrounds; on the document's code surface some tokens
-// fall below AA. Each token keeps its hue and only moves in lightness until it reads at 4.5:1.
-function readableTokens(html, surface) {
-  return html.replace(/--shiki-(light|dark):(#[0-9A-Fa-f]{6})(?![0-9A-Fa-f])/g, (_m, mode, color) =>
-    `--shiki-${mode}:${readable(color.toUpperCase(), surface[mode], 4.5)}`);
-}
-const LANGUAGE_LABELS = { java: 'Java', sql: 'SQL', json: 'JSON' };
 const ANSWER_LABEL = /^(Answer|Solution)s?(?:\s*(?:\([^)]*\)|[—–-]\s+.+))?:?$/i;
 const CORRECT_MARK = /\s*✓\s*$/;
-
-// KaTeX may break a line between any two top-level boxes after a relation or operator. A break
-// inside an open parenthesis or bracket, as in "(x > ⏎ 0, n ≠ −1)", splits a side condition, so
-// consecutive boxes are joined while a bracket is open.
-function keepBracketsTogether(html) {
-  const start = html.indexOf('<span class="katex-html"');
-  if (start < 0) return html;
-  const bodyStart = html.indexOf('>', start) + 1;
-  const children = [];
-  let depth = 0;
-  let from = bodyStart;
-  let i = bodyStart;
-  for (; i < html.length; i++) {
-    if (html.startsWith('<span', i)) {
-      if (depth === 0) from = i;
-      depth++;
-    } else if (html.startsWith('</span>', i)) {
-      if (depth === 0) break;
-      depth--;
-      if (depth === 0) children.push(html.slice(from, i + 7));
-      i += 6;
-    }
-  }
-  const visible = (h) => h.replace(/<span class="katex-mathml">[\s\S]*?<\/span>/, '').replace(/<[^>]+>/g, '');
-  const out = [];
-  let group = [];
-  let open = 0;
-  for (const child of children) {
-    group.push(child);
-    for (const ch of visible(child)) {
-      if ('([{⟨'.includes(ch)) open++;
-      else if (')]}⟩'.includes(ch)) open = Math.max(0, open - 1);
-    }
-    if (open === 0) {
-      out.push(group.length > 1 ? `<span class="nobreak">${group.join('')}</span>` : group[0]);
-      group = [];
-    }
-  }
-  if (group.length) out.push(group.length > 1 ? `<span class="nobreak">${group.join('')}</span>` : group[0]);
-  return html.slice(0, bodyStart) + out.join('') + html.slice(i);
-}
-
-function isEscaped(src, pos) {
-  let n = 0;
-  for (let i = pos - 1; i >= 0 && src.charCodeAt(i) === 0x5c; i--) n++;
-  return n % 2 === 1;
-}
-
-// $$ … $$ display math, single- or multi-line; runs before indented code and paragraphs.
-function mathBlockRule(state, startLine, endLine, silent) {
-  const startPos = state.bMarks[startLine] + state.tShift[startLine];
-  const maxPos = state.eMarks[startLine];
-  if (state.sCount[startLine] - state.blkIndent >= 4) return false;
-  if (startPos + 2 > maxPos || state.src.slice(startPos, startPos + 2) !== '$$') return false;
-
-  const firstRest = state.src.slice(startPos + 2, maxPos);
-  if (firstRest.trim().endsWith('$$') && firstRest.trim().length > 2) {
-    if (silent) return true;
-    state.line = startLine + 1;
-    const token = state.push('math_block', 'math', 0);
-    token.block = true;
-    token.content = firstRest.trim().slice(0, -2).trim();
-    token.map = [startLine, state.line];
-    return true;
-  }
-
-  let next = startLine;
-  let closed = false;
-  let lastContent = '';
-  while (next + 1 < endLine) {
-    next++;
-    const lineStart = state.bMarks[next] + state.tShift[next];
-    const lineMax = state.eMarks[next];
-    if (lineStart < lineMax && state.sCount[next] < state.blkIndent) break;
-    const raw = state.src.slice(state.bMarks[next], lineMax);
-    const trimmed = raw.trim();
-    if (trimmed === '$$') {
-      closed = true;
-      break;
-    }
-    if (trimmed.endsWith('$$')) {
-      lastContent = raw.slice(0, raw.lastIndexOf('$$'));
-      closed = true;
-      break;
-    }
-  }
-  if (!closed) return false;
-  if (silent) return true;
-
-  const lines = [];
-  if (firstRest.trim()) lines.push(firstRest);
-  for (let ln = startLine + 1; ln < next; ln++) lines.push(state.src.slice(state.bMarks[ln], state.eMarks[ln]));
-  if (lastContent.trim()) lines.push(lastContent);
-  state.line = next + 1;
-  const token = state.push('math_block', 'math', 0);
-  token.block = true;
-  token.content = lines.join('\n').trim();
-  token.map = [startLine, state.line];
-  return true;
-}
-
-// $ … $ inline math; runs after code spans (which win) and before emphasis and links.
-function mathInlineRule(state, silent) {
-  const start = state.pos;
-  if (state.src.charCodeAt(start) !== 0x24 || isEscaped(state.src, start)) return false;
-  if (start + 1 >= state.posMax || state.src.charCodeAt(start + 1) === 0x24) return false;
-  if (/\s/.test(state.src.charAt(start + 1))) return false;
-
-  let pos = start + 1;
-  let end = -1;
-  while (pos < state.posMax) {
-    if (state.src.charCodeAt(pos) === 0x24 && !isEscaped(state.src, pos)) {
-      if (pos + 1 < state.posMax && state.src.charCodeAt(pos + 1) === 0x24) {
-        pos += 2;
-        continue;
-      }
-      if (!/\s/.test(state.src.charAt(pos - 1))) {
-        end = pos;
-        break;
-      }
-    }
-    pos++;
-  }
-  if (end === -1 || end === start + 1) return false;
-  if (!silent) {
-    const token = state.push('math_inline', 'math', 0);
-    token.markup = '$';
-    token.content = state.src.slice(start + 1, end);
-  }
-  state.pos = end + 1;
-  return true;
-}
+const LETTER_ANSWER = /^[A-H]\.$/;
 
 const plainText = (inline) => (inline?.children || []).map((c) => c.type === 'softbreak' ? ' ' : c.content || '').join('');
 const hasArabic = (text) => /\p{Script=Arabic}/u.test(text);
@@ -165,6 +26,14 @@ const SECTION_RE = /^(\d{1,2}\.)(?=\s)/;
 function isBoldOnly(kids) {
   const k = kids.filter((c) => !(c.type === 'text' && !c.content.trim()) && c.type !== 'softbreak');
   return k[0]?.type === 'strong_open' && k.at(-1)?.type === 'strong_close' && k.filter((c) => c.type === 'strong_open').length === 1;
+}
+
+/** The block before paragraph `i` is a bold question stem ("**Q1. …**", "**5. … can be:**"). */
+function followsQuestion(tokens, i) {
+  const inline = tokens[i - 2];
+  if (tokens[i - 1]?.type !== 'paragraph_close' || inline?.type !== 'inline' || tokens[i - 3]?.hidden) return false;
+  const stem = plainText(inline).trim();
+  return isBoldOnly(inline.children) && (QUESTION_RE.test(stem) || NUMBERED_RE.test(stem));
 }
 
 function markQuestionNumber(state, inline, pattern, cls = 'qnum') {
@@ -275,6 +144,9 @@ function enrich(state) {
         const inlineAnswer = hasBody && (label.endsWith(':') || /^\s*[:·]/.test(kids[3]?.content));
         if (kind && !t.hidden && (!hasBody || inlineAnswer)) {
           t.attrJoin('class', hasBody ? kind : `${kind}-label`);
+        } else if (LETTER_ANSWER.test(label) && hasBody && !t.hidden && followsQuestion(tokens, i)) {
+          // "**B.** Encodes the message" directly under a bold question stem: the chosen option.
+          t.attrJoin('class', 'answer');
         } else if (isBoldOnly(kids) && markQuestionNumber(state, tokens[i + 1], QUESTION_RE)) {
           t.attrJoin('class', 'question');
         }
@@ -293,6 +165,13 @@ function enrich(state) {
     if (stem.endsWith('?') || /\b(choices|answer|answer-label|solution|solution-label)\b/.test(next)) {
       markQuestionNumber(state, inline, NUMBERED_RE);
       paragraph.attrJoin('class', 'question');
+    }
+  }
+  // Any other bold-only paragraph ("Step 1 — Entities") is a run-in heading for what follows.
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === 'paragraph_open' && !t.hidden && !classOf(t) && tokens[i + 1]?.type === 'inline' && isBoldOnly(tokens[i + 1].children || [])) {
+      t.attrJoin('class', 'lead');
     }
   }
   wrapReveals(state);
@@ -339,6 +218,18 @@ function wrapReveals(state) {
 // an item ending in ✓ is the correct one.
 const CHOICE_RE = /^([a-z][).]\s|True\b|False\b)/i;
 
+// "A. North" → a key badge "A" and the option text. The punctuation and space stay in the text
+// (visually hidden) so copying and screen readers get the source wording.
+function markChoiceKey(state, inline) {
+  const first = inline?.children?.[0];
+  const m = first?.type === 'text' && first.content.match(/^([a-z])([).])(\s+)/i);
+  if (!m) return;
+  const key = new state.Token('html_inline', '', 0);
+  key.content = `<span class="choice-key">${m[1]}<span class="choice-punct">${m[2]}${m[3]}</span></span>`;
+  first.content = first.content.slice(m[0].length);
+  inline.children.unshift(key);
+}
+
 function markChoices(state, open) {
   const tokens = state.tokens;
   const items = [];
@@ -369,12 +260,17 @@ function markChoices(state, open) {
   }
 
   tokens[open].attrJoin('class', 'choices');
+  // Options share one column width per question, sized by the longest, so a set of short options
+  // sits on one line and longer ones wrap to as many equal columns as fit.
+  const longest = Math.max(...texts.map((x) => x.replace(CORRECT_MARK, '').replace(/^[a-z][).]\s+/i, '').length));
+  tokens[open].attrSet('style', `--choice-min:${Math.min(26, Math.max(7, 3.6 + longest * 0.4)).toFixed(1)}em`);
   if (texts.some((x) => CORRECT_MARK.test(x))) {
     tokens[open].attrSet('data-answer', '');
     state.env.hasAnswers = true;
   }
   items.forEach((j, k) => {
     tokens[j].attrJoin('class', 'choice');
+    markChoiceKey(state, tokens[j + 2]);
     if (!CORRECT_MARK.test(texts[k])) return;
     tokens[j].attrJoin('class', 'choice-correct');
     const inline = tokens[j + 2];
@@ -391,87 +287,23 @@ function markChoices(state, open) {
   });
 }
 
-// Store the indentation separately for soft wraps. The listing itself keeps the original tabs and spaces.
-function codeIndent(line) {
-  let column = 0;
-  for (const char of line.match(/^[ \t]*/)[0]) column += char === '\t' ? 4 - column % 4 : 1;
-  return column ? `--line-indent:${column}` : '';
-}
-
 export async function createRenderer({ figures, mathBreaks = { display: [], inline: [] } }) {
-  const highlighter = await createHighlighter({ themes: ['github-light', 'github-dark-default'], langs: [...HIGHLIGHTED] });
+  const listing = await createCodeRenderer();
   const md = new MarkdownIt({ html: false, linkify: false, typographer: false, breaks: false });
-  md.block.ruler.before('code', 'math_block', mathBlockRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
-  md.inline.ruler.after('backticks', 'math_inline', mathInlineRule);
+  installMath(md, mathBreaks);
   md.core.ruler.after('inline', 'enrich', enrich);
   md.renderer.rules.text = (tokens, index) => escapeHtml(tokens[index].content)
     .replace(/\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*(?:[ \u00a0]+\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*)*/gu,
       (run) => `<bdi lang="ar" dir="rtl">${run}</bdi>`);
 
-  const tex = (content) => katex
-    .renderToString(content, { displayMode: false, throwOnError: true, strict: false })
-    // KaTeX can emit an operator name and ApplyFunction as separate children.
-    // Group them into one subscript so the MathML has the required two operands.
-    .replace(/(<msub><mi>[^<]+<\/mi>)(<mi>[^<]+<\/mi><mo>⁡<\/mo>)(<\/msub>)/g, '$1<mrow>$2</mrow>$3');
-  const withSourceTex = (html, source) => html.replace(
-    /(<annotation encoding="application\/x-tex">)[\s\S]*?(<\/annotation>)/,
-    (_match, open, close) => open + escapeHtml(source) + close,
-  );
-  const layoutFor = (source, kind) => mathBreaks[kind].reduce(
-    (layout, { from, to }) => layout.replace(from, () => to), source,
-  );
-  // Display math is typeset in display style but in KaTeX's inline mode, which may break the
-  // line after a top-level relation or operator when the column is too narrow. The MathML keeps
-  // the source TeX and is marked as display math.
-  md.renderer.rules.math_block = (tokens, idx, _o, env) => {
-    env.hasMath = true;
-    const source = tokens[idx].content;
-    const layout = layoutFor(source, 'display');
-    const html = withSourceTex(keepBracketsTogether(tex(`\\displaystyle ${layout}`)), source)
-      .replace('<math xmlns="http://www.w3.org/1998/Math/MathML">', '<math xmlns="http://www.w3.org/1998/Math/MathML" display="block">');
-    return `<div class="math" translate="no">${html}</div>\n`;
-  };
-  md.renderer.rules.math_inline = (tokens, idx, _o, env) => {
-    env.hasMath = true;
-    const source = tokens[idx].content;
-    const short = source.length <= 28 ? ' nowrap' : '';
-    const layout = layoutFor(source, 'inline');
-    const html = tex(layout);
-    return (layout === source ? html : withSourceTex(html, source))
-      .replace(/^<span class="katex"/, `<span class="katex${short}" translate="no"`);
-  };
   md.renderer.rules.code_inline = (tokens, idx) => `<code translate="no">${escapeHtml(tokens[idx].content)}</code>`;
   md.renderer.rules.figure = (tokens, idx, _o, env) => `${env.figureHtml.get(idx)}\n`;
   md.renderer.rules.table_open = () => '<div class="table-scroll"><table>\n';
   md.renderer.rules.table_close = () => '</table></div>\n';
   md.renderer.rules.fence = (tokens, idx, _o, env) => {
     const lang = tokens[idx].info.trim().toLowerCase();
-    const code = tokens[idx].content.replace(/\n$/, '');
     if (lang === 'mermaid') return `${env.figureHtml.get(idx)}\n`;
-    const lines = code.split('\n');
-    const body = HIGHLIGHTED.has(lang)
-      ? readableTokens(
-          highlighter.codeToHtml(code, {
-            lang, themes: { light: 'github-light', dark: 'github-dark-default' }, defaultColor: false,
-            transformers: [{ line(node, number) {
-              const indent = codeIndent(lines[number - 1]);
-              if (indent) node.properties.style = indent;
-            } }],
-          }),
-          env.codeSurface,
-        )
-      : `<pre class="plain"><code>${lines.map(line => {
-          const indent = codeIndent(line);
-          return `<span class="line"${indent ? ` style="${indent}"` : ''}>${escapeHtml(line)}</span>`;
-        }).join('\n')}</code></pre>`;
-    const label = ['text', 'txt', ''].includes(lang) ? '' : LANGUAGE_LABELS[lang] || lang.toUpperCase();
-    const language = label ? `<span class="code-lang">${escapeHtml(label)}</span>` : '';
-    return [
-      `<div class="code" data-lang="${escapeHtml(lang || 'text')}" translate="no">`,
-      `<div class="code-bar">${language}`,
-      `<button type="button" class="copy" data-copy>Copy</button></div>`,
-      `<div class="code-body">${body}</div></div>\n`,
-    ].join('');
+    return listing(tokens[idx].content.replace(/\n$/, ''), lang, env.codeSurface);
   };
 
   /** Render one Markdown document. The collection accent tints Mermaid diagrams. */
@@ -514,12 +346,22 @@ export async function createRenderer({ figures, mathBreaks = { display: [], inli
     if (visible.includes('$$')) throw new Error(`Unrendered $$ math delimiter in ${srcPath}`);
     if (!env.heading) throw new Error(`Missing H1 in ${srcPath}`);
 
+    // What the widest content needs, so the reading surface can size itself to the document.
+    const figureEms = [...env.figureHtml.values()].map((f) => Number(f.match(/--fig-w:([\d.]+)em/)?.[1] || 0));
+    const tableEms = [...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(([, row]) => {
+      const cells = [...row.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map(([, cell]) => cell.replace(/<span class="katex-mathml">[\s\S]*?<\/span>/g, '').replace(/<[^>]+>/g, '').trim());
+      return cells.reduce((sum, cell) => sum + Math.min(cell.length, 34) * 0.5 + 1.7, 0);
+    });
+    const layout = {
+      figure: Math.max(0, ...figureEms),
+      code: Math.max(0, ...[...html.matchAll(/--code-ch:(\d+)/g)].map((m) => Number(m[1]))),
+      table: Math.max(0, ...tableEms),
+    };
     const contents = [...html.matchAll(/<h2 id="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g)]
       .map((m) => ({ id: m[1], html: m[2].replace(/<\/?a\b[^>]*>/g, '') }));
     return {
-      heading: env.heading, html, contents, hasMath: env.hasMath, hasAnswers: env.hasAnswers,
+      heading: env.heading, html, contents, layout, hasMath: env.hasMath, hasAnswers: env.hasAnswers,
       hasArabic: hasArabic(markdown), hasFigures: number > 0,
-      hasMargin: [...env.figureHtml.values()].some(figure => figure.startsWith('<figure class="figure fig-margin"')),
     };
   };
 }

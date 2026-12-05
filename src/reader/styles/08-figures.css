@@ -1,0 +1,140 @@
+/* Figures. Panels use the available width up to the drawing's preferred size, which makes its
+   labels read at about body size; vector labels keep a minimum size inside a region that pans
+   independently of the page. Drawings were made for white paper, so they sit on a white plate,
+   dimmed slightly at night. */
+
+.figure {
+  --fig-presentation: min(var(--fig-w), max(var(--fig-floor), var(--fig-viewport-width)));
+  width: min(100%, var(--fig-presentation));
+  margin: 0.6em 0 1.8em;
+  font-family: var(--sans);
+}
+
+.doc > .figure {
+  width: min(100%, var(--fig-presentation));
+}
+
+.figure[data-kind='png'] {
+  max-inline-size: var(--fig-native);
+}
+
+.figure-frame {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  padding: 0.35em;
+  border-radius: var(--r-panel);
+  background: var(--plate);
+  box-shadow: 0 0 0 1px var(--rule), 0 12px 32px -18px rgb(0 0 0 / 0.5);
+  --bg: var(--plate);
+}
+
+.figure-svg,
+.figure-frame img {
+  display: block;
+  width: 100%;
+  min-width: min(var(--fig-floor, 0px), var(--fig-w));
+  height: auto;
+}
+
+.figure-svg {
+  min-width: var(--fig-floor, 0px);
+}
+
+[data-theme='dark'] .figure-frame > * {
+  filter: var(--plate-filter);
+}
+
+.figure figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3em 0.75em;
+  margin-top: 0.7em;
+  padding-inline: 0.15em;
+  font-size: 0.8em;
+  line-height: 1.5;
+  color: var(--ink2);
+}
+
+.fig-num {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.figure-caption {
+  flex: 1 1 10em;
+  min-inline-size: 0;
+}
+
+.expand-figure {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.4em;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-height: 2.25rem;
+  margin: -0.3em -0.4em -0.3em auto;
+  padding: 0 0.65em;
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--ink2);
+  font: 600 0.95em/1.2 var(--sans);
+  text-align: start;
+  cursor: pointer;
+}
+
+.expand-figure span {
+  overflow-wrap: anywhere;
+}
+
+.expand-figure:hover {
+  background: var(--surface2);
+  color: var(--accent);
+}
+
+html:not([data-reader]) :is(.expand-figure, .copy, .math-inspect) {
+  display: none;
+}
+
+.figure-pan-hint {
+  display: none;
+}
+
+.figure-frame[data-overflow] + figcaption .figure-pan-hint {
+  display: block;
+  flex-basis: 100%;
+  color: var(--ink3);
+}
+
+/* Phones: listings and tables use the full width of the screen; a figure larger than the column
+   does too, while a small one keeps its size, centred. */
+@container page (max-width: 26em) {
+  .doc > :is(.code, .table-scroll),
+  .reveal-content > :is(.code, .table-scroll) {
+    width: calc(100% + 2 * var(--pad));
+    min-width: 0;
+    max-width: none;
+    margin-inline: calc(-1 * var(--pad));
+    justify-self: start;
+    border-radius: 0;
+  }
+
+  .doc > .figure,
+  .reveal-content > .figure {
+    --fig-bleed: min(100% + var(--pad), var(--fig-presentation));
+    width: var(--fig-bleed);
+    max-width: none;
+    margin-inline: calc((100% - var(--fig-bleed)) / 2);
+    justify-self: start;
+  }
+
+  .doc > .figure > figcaption,
+  .reveal-content > .figure > figcaption {
+    padding-inline: max(0.15em, (var(--fig-bleed) - 100%) / 2);
+  }
+}

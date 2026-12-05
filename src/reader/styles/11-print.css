@@ -1,10 +1,14 @@
 /* Windows high contrast: keep panels and the correct answer distinguishable without colour. */
 @media (forced-colors: active) {
+  .sheet,
+  .bar-glass,
+  .pop,
   .doc .answer,
   .doc .solution,
-  .doc .choice-correct,
+  .doc .choice,
   .doc blockquote,
-  .code {
+  .code,
+  .table-scroll {
     border: 1px solid CanvasText;
   }
 
@@ -13,11 +17,10 @@
   }
 
   [data-answers='hidden']:not([data-printing]) .choices[data-answer]:not([data-shown]) .choice-correct {
-    border-color: transparent;
     outline: none;
   }
 
-  [data-theme='dark'] .figure-frame > * {
+  [data-theme='dark'] :is(.figure-frame, .viewer-canvas) > * {
     filter: none;
   }
 }
@@ -26,23 +29,32 @@
   :root,
   :root[data-theme='dark'] {
     color-scheme: light;
+    --ground: #fff;
     --page: #fff;
     --ink: #000;
     --ink2: #222;
     --ink3: #444;
     --surface: #fff;
     --surface2: #f2f2f2;
+    --well: #f6f6f6;
+    --rule: #ccc;
+    --rule-strong: #999;
     --heading: #111;
     --accent: #242424;
     --correct: #15552e;
     --correct-surface: #eef5ee;
+    --correct-rule: #9bb8a3;
     --u: 10.5pt;
+    --pad: 0;
   }
 
+  .ambient,
   .bar,
+  .pop,
   .expand-figure,
+  .math-inspect,
+  .copy,
   .viewer,
-  .toc,
   .skip,
   .reveal-toggle,
   .reveal-choice,
@@ -51,14 +63,22 @@
   }
 
   .page {
-    width: auto;
-    display: block;
+    padding: 0;
   }
 
-  .has-margin .doc > .fig-margin {
-    float: none;
-    width: min(100%, var(--fig-w));
-    margin: 0.4em 0 1.6em;
+  .sheet {
+    width: auto;
+    margin: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .sheet::before {
+    display: none;
+  }
+
+  .doc-head {
+    padding-top: 0;
   }
 
   [data-theme='dark'] .figure-frame > * {

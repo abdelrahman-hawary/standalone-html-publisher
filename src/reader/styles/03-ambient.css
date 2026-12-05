@@ -1,0 +1,30 @@
+/* The environment behind the sheet: a fixed stack of soft light sources over the ground. It
+   never scrolls and never sits behind text without the sheet in between, so it adds depth
+   without competing with reading. */
+
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(64vmax 46vmax at 8% -10%, var(--glow-a), transparent 68%),
+    radial-gradient(52vmax 42vmax at 104% 12%, var(--glow-b), transparent 70%),
+    radial-gradient(80vmax 52vmax at 62% 118%, var(--glow-c), transparent 70%),
+    var(--ground);
+}
+
+.ambient::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, transparent 55%, color-mix(in oklab, var(--ground) 70%, transparent)),
+    radial-gradient(120% 90% at 50% 40%, transparent 55%, var(--vignette));
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ambient {
+    background: var(--ground);
+  }
+}

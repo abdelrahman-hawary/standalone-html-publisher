@@ -1,0 +1,74 @@
+/* Design tokens. Colour tokens that depend on the collection accent (--ground, --page, --ink,
+   --accent, --surface, --rule, …) are generated per collection in src/render/theme.mjs and checked
+   for contrast at build time. This file holds everything that does not: type, space, radii,
+   elevation and the glass recipe for each theme. */
+
+:root {
+  --scale: 1;
+
+  /* Families. Source Serif 4 carries reading; Inter carries the interface and labels. */
+  --sans: 'Inter', 'Notes Symbols', 'Vazirmatn', system-ui, sans-serif;
+  --serif: 'Source Serif 4', 'Inter', 'Notes Symbols', 'Vazirmatn', Georgia, serif;
+  --mono: 'JetBrains Mono', 'Notes Mono Fallback', 'Vazirmatn', ui-monospace, monospace;
+
+  /* The reading unit grows with the viewport (reading distance) and with the reader's text size.
+     17px on a phone, about 19.5px on a laptop, 22px on a large monitor. */
+  --u: calc(clamp(1.0625rem, 0.96rem + 0.29vw, 1.375rem) * var(--scale));
+  --measure: calc(var(--u) * 34);
+  --hang: calc(var(--u) * 3.25);
+  --lane-gap: calc(var(--u) * 2.5);
+
+  /* Space around and inside the reading sheet. */
+  --edge: clamp(0.75rem, 0.2rem + 2.4vw, 2.75rem);
+  --pad: clamp(1.15rem, 0.4rem + 3.4vw, 4.25rem);
+  --bar-h: 3.25rem;
+
+  --r-sheet: 1.5rem;
+  --r-panel: 0.875rem;
+  --r-control: 0.625rem;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Night: deep blue-black, light that seems to come from behind the sheet. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  /* Warm accents are drawn toward blue first, so the light behind the sheet never turns brown. */
+  --glow-a: color-mix(in oklab, color-mix(in oklab, var(--accent) 55%, rgb(90 105 255)) 22%, transparent);
+  --glow-b: rgb(86 104 255 / 0.15);
+  --glow-c: color-mix(in oklab, var(--accent) 10%, rgb(40 70 190 / 0.22));
+  --vignette: rgb(0 0 0 / 0.55);
+  --sheet-fill: color-mix(in oklab, var(--page) 86%, transparent);
+  --sheet-highlight: rgb(255 255 255 / 0.05);
+  --sheet-edge: rgb(255 255 255 / 0.065);
+  --sheet-sheen: rgb(255 255 255 / 0.035);
+  --sheet-shadow: 0 2px 4px rgb(0 0 0 / 0.35), 0 40px 110px -36px rgb(0 0 0 / 0.95);
+  --glass-fill: color-mix(in oklab, var(--page) 80%, transparent);
+  --glass-solid: color-mix(in oklab, var(--page) 94%, transparent);
+  --glass-edge: rgb(255 255 255 / 0.09);
+  --glass-highlight: rgb(255 255 255 / 0.08);
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 18px 50px -18px rgb(0 0 0 / 0.85);
+  --scrim: rgb(1 2 6 / 0.62);
+  --plate-filter: brightness(0.84) contrast(1.05);
+}
+
+/* Day: cool porcelain ground, a near-white sheet, soft daylight shadows. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --glow-a: color-mix(in oklab, var(--accent) 16%, transparent);
+  --glow-b: rgb(120 150 255 / 0.2);
+  --glow-c: rgb(255 255 255 / 0.75);
+  --vignette: rgb(40 55 100 / 0.1);
+  --sheet-fill: color-mix(in oklab, var(--page) 92%, transparent);
+  --sheet-highlight: rgb(255 255 255 / 0.9);
+  --sheet-edge: rgb(20 30 60 / 0.07);
+  --sheet-sheen: rgb(255 255 255 / 0.7);
+  --sheet-shadow: 0 1px 2px rgb(30 40 80 / 0.06), 0 30px 80px -40px rgb(30 45 100 / 0.38);
+  --glass-fill: color-mix(in oklab, var(--page) 82%, transparent);
+  --glass-solid: color-mix(in oklab, var(--page) 95%, transparent);
+  --glass-edge: rgb(20 30 60 / 0.09);
+  --glass-highlight: rgb(255 255 255 / 0.85);
+  --glass-shadow: 0 1px 2px rgb(30 40 80 / 0.1), 0 22px 50px -16px rgb(30 45 100 / 0.42);
+  --scrim: rgb(225 230 240 / 0.6);
+  --plate-filter: none;
+}

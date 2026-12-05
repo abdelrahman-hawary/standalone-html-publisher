@@ -3,16 +3,17 @@ import http from 'node:http';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { firefox } from 'playwright-core';
-import { FigureRenderer } from '../src/figures.mjs';
-import { createRenderer } from '../src/markdown.mjs';
-import { collectionTheme } from '../src/palette.mjs';
-import { renderPage } from '../src/template.mjs';
+import { FigureRenderer } from '../src/render/figures.mjs';
+import { createRenderer } from '../src/render/markdown.mjs';
+import { collectionTheme } from '../src/render/theme.mjs';
+import { renderPage } from '../src/render/page.mjs';
 
 const sourceRoot = import.meta.dirname;
 const render = await createRenderer({ figures: null });
 const figures = new FigureRenderer('');
 const collection = { code: 'TEST', title: 'Test collection', accent: { light: '#1F4FCC', dark: '#8FB0FF' } };
 const templateConfig = { language: 'en', settingsKey: 'publisher-test' };
+const page = (args) => renderPage({ generator: 'test', fontCss: '', ...args });
 after(() => figures.close());
 
 test('section links remain unique and use non-interactive labels', async () => {
@@ -39,8 +40,8 @@ test('Arabic blocks and runs retain their characters and reading direction', asy
 
 test('the answer control follows actual answers and solved exercises', async () => {
   const title = { title: 'Example' };
-  const shell = async (markdown) => renderPage({
-    collection, config: templateConfig, parts: title, fontCss: '',
+  const shell = async (markdown) => page({
+    collection, config: templateConfig, heading: title,
     theme: collectionTheme(collection),
     page: await render({ markdown: '# Example\n\n' + markdown, srcPath: path.join(sourceRoot, 'input.md'), sourceRoot }),
   });
@@ -57,8 +58,9 @@ test('the answer control follows actual answers and solved exercises', async () 
     '$$x = 1$$',
   ].join('\n\n'));
   assert.match(exercise, /<button[^>]+data-answers-toggle/);
+  assert.match(exercise, /<span class="choice-key">B<span class="choice-punct">\. <\/span><\/span>South/);
   assert.match(exercise, /<details class="reveal" data-reveal="solution" open>/);
-  assert.match(exercise, /<ul class="choices" data-answer="">/);
+  assert.match(exercise, /<ul class="choices" style="--choice-min:[\d.]+em" data-answer="">/);
   assert.match(exercise, /<div class="reveal-content">[\s\S]*?<div class="math"/);
 });
 
@@ -99,7 +101,7 @@ test('SVG style resources outside the document are rejected before insertion', a
 });
 
 test('Firefox lays out a streamed MathML fraction after both operands arrive', async () => {
-  const page = await render({
+  const rendered = await render({
     srcPath: path.join(sourceRoot, 'input.md'),
     sourceRoot,
     markdown: String.raw`# Title
@@ -108,10 +110,10 @@ $$
 \frac{a}{b}
 $$`,
   });
-  const html = renderPage({
+  const html = page({
     collection, config: templateConfig, theme: collectionTheme(collection),
-    parts: { title: 'Title', label: 'Example' },
-    page, fontCss: '',
+    heading: { title: 'Title', label: 'Example' },
+    page: rendered,
   });
   const fraction = html.indexOf('<mfrac>');
   assert.ok(fraction > 0);
@@ -130,20 +132,20 @@ $$`,
   let browser;
   try {
     browser = await firefox.launch();
-    const page = await browser.newPage();
+    const tab = await browser.newPage();
     const warnings = [];
-    page.on('console', (message) => {
+    tab.on('console', (message) => {
       if (message.text().includes('Incorrect number of children')) warnings.push(message.text());
     });
-    await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'commit' });
-    await page.waitForFunction(() => !!document.querySelector('mfrac'), null, { timeout: 10000 });
-    const fractionState = () => page.locator('mfrac').evaluate((node) => ({
+    await tab.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'commit' });
+    await tab.waitForFunction(() => !!document.querySelector('mfrac'), null, { timeout: 10000 });
+    const fractionState = () => tab.locator('mfrac').evaluate((node) => ({
       count: node.children.length,
       height: node.getBoundingClientRect().height,
     }));
     assert.deepEqual(await fractionState(), { count: 1, height: 0 });
     response.end(html.slice(boundary));
-    await page.waitForLoadState();
+    await tab.waitForLoadState();
     const complete = await fractionState();
     assert.equal(complete.count, 2);
     assert.ok(complete.height > 0);
@@ -154,4 +156,24 @@ $$`,
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('a lettered answer under a bold question stem is an answer', async () => {
+  const { html, hasAnswers } = await render({
+    srcPath: path.join(sourceRoot, 'input.md'),
+    sourceRoot,
+    markdown: ['# Example', '**3. What does the sender do?**', '**B.** Encodes the message', '**B.** is not an answer here'].join('\n\n'),
+  });
+  assert.ok(hasAnswers);
+  assert.match(html, /<p class="question"><strong><span class="qnum">3\.<\/span>/);
+  assert.equal((html.match(/data-reveal="answer"/g) || []).length, 1);
+});
+
+test('the reading sheet widens only for content that needs it', async () => {
+  const { sheetWidth } = await import('../src/render/page.mjs');
+  const none = { figure: 0, margin: 0, code: 0, table: 0 };
+  assert.equal(sheetWidth({ layout: none }), 40.5);
+  assert.equal(sheetWidth({ layout: { ...none, code: 100 } }), 54);
+  assert.equal(sheetWidth({ layout: { ...none, figure: 200 } }), 64);
+  assert.equal(sheetWidth({ layout: none, hasMath: true }), 46);
 });

@@ -1,18 +1,37 @@
 {
   "name": "standalone-html-publisher",
-  "version": "2026.11.1",
-  "release": { "build": 1 },
+  "version": "2026.12.1",
+  "release": {
+    "build": 2
+  },
   "private": true,
-  "description": "Publish self-contained HTML from Markdown, with browser verification before distribution.",
+  "description": "Turn Markdown study material into self-contained offline HTML, verified in Chromium, Firefox and WebKit before publication.",
   "license": "MIT",
-  "engines": { "node": ">=24" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abdelrahman-hawary/standalone-html-publisher.git"
+  },
+  "homepage": "https://github.com/abdelrahman-hawary/standalone-html-publisher#readme",
+  "keywords": [
+    "markdown",
+    "html",
+    "offline",
+    "static-site",
+    "katex",
+    "mermaid",
+    "shiki",
+    "playwright",
+    "study-notes"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
   "scripts": {
-    "build": "node src/build.mjs",
-    "test": "node --test test/*.test.mjs",
-    "compare-screenshots": "node test/compare-screenshots.mjs",
-    "verify": "node src/verify.mjs",
-    "publish": "node src/build.mjs --publish"
+    "build": "node src/cli.mjs build",
+    "verify": "node src/cli.mjs verify",
+    "publish": "node src/cli.mjs publish",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@fontsource/source-serif-4": "^5.3.1",
@@ -24,5 +43,8 @@
     "playwright-core": "1.65.1",
     "shiki": "^4.6.0",
     "subset-font": "^2.9.0"
+  },
+  "bin": {
+    "standalone-html-publisher": "src/cli.mjs"
   }
 }

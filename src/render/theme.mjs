@@ -1,8 +1,10 @@
 // Per-collection color tokens. Each collection supplies one accent per mode; every other tone is
-// derived from it, and text/background pairs are checked against WCAG contrast at build time.
+// derived from it in OKLab, and text/background pairs are checked against WCAG contrast at build
+// time. The two themes are composed separately: night is a deep blue-black ground with the
+// reading sheet lifted just above it; day is cool porcelain with a near-white sheet.
 
-const LIGHT = { page: '#FFFFFF', ink: '#151821', ink2: '#3A4152', ink3: '#586173' };
-const DARK = { page: '#0F1117', ink: '#E7E9EF', ink2: '#B5BBC8', ink3: '#8E96A7', raised: '#171A22' };
+const LIGHT = { ground: '#E3E7EF', page: '#FBFCFE', ink: '#11141D', ink2: '#363D4E', ink3: '#545C6F', correct: '#13703F' };
+const DARK = { ground: '#020308', page: '#0A0D14', ink: '#E9EBF1', ink2: '#B9BFCC', ink3: '#9198AA', correct: '#5FD69A' };
 
 function rgb(hex) {
   const n = Number.parseInt(hex.slice(1), 16);
@@ -80,53 +82,41 @@ function contrast(a, b) {
 }
 
 function tokens(mode, accent) {
-  if (mode === 'light') {
-    return {
-      page: LIGHT.page,
-      ink: LIGHT.ink,
-      ink2: LIGHT.ink2,
-      ink3: LIGHT.ink3,
-      accent,
-      heading: mix(accent, '#000000', 0.38),
-      surface: mix(LIGHT.page, accent, 0.04),
-      surface2: mix(LIGHT.page, accent, 0.09),
-      rule: mix(LIGHT.page, mix(LIGHT.ink, accent, 0.35), 0.16),
-      ruleStrong: mix(LIGHT.page, mix(LIGHT.ink, accent, 0.35), 0.3),
-      selection: mix(LIGHT.page, accent, 0.2),
-      correct: '#17703C',
-      correctSurface: mix(LIGHT.page, '#17703C', 0.07),
-      correctRule: mix(LIGHT.page, '#17703C', 0.42),
-      plate: '#FFFFFF',
-      scrim: 'rgb(21 24 33 / 0.55)',
-    };
-  }
-  const page = mix(DARK.page, accent, 0.025);
+  const base = mode === 'light' ? LIGHT : DARK;
+  const page = mix(base.page, accent, mode === 'light' ? 0.012 : 0.02);
+  const toward = (amount) => mix(page, mode === 'light' ? mix(base.ink, accent, 0.25) : mix('#FFFFFF', accent, 0.2), amount);
   return {
+    ground: mix(base.ground, accent, mode === 'light' ? 0.05 : 0.03),
     page,
-    ink: DARK.ink,
-    ink2: DARK.ink2,
-    ink3: DARK.ink3,
+    ink: base.ink,
+    ink2: base.ink2,
+    ink3: base.ink3,
     accent,
-    heading: mix(DARK.ink, accent, 0.4),
-    surface: mix(DARK.raised, accent, 0.05),
-    surface2: mix(DARK.raised, accent, 0.11),
-    rule: mix(page, mix(DARK.ink, accent, 0.4), 0.16),
-    ruleStrong: mix(page, mix(DARK.ink, accent, 0.4), 0.28),
-    selection: mix(page, accent, 0.32),
-    correct: '#6FD99B',
-    correctSurface: mix(DARK.raised, '#6FD99B', 0.09),
-    correctRule: mix(page, '#6FD99B', 0.45),
+    accentInk: readable(mode === 'light' ? '#FFFFFF' : '#06080D', accent, 4.5),
+    heading: mode === 'light' ? mix(accent, '#000000', 0.42) : mix(base.ink, accent, 0.38),
+    // Code sits in a well: a shade deeper than the sheet at night, a shade cooler by day.
+    well: mode === 'light' ? toward(0.045) : mix(mix(base.page, base.ground, 0.55), accent, 0.015),
+    surface: toward(mode === 'light' ? 0.035 : 0.04),
+    surface2: toward(mode === 'light' ? 0.075 : 0.085),
+    rule: toward(mode === 'light' ? 0.13 : 0.12),
+    ruleStrong: toward(mode === 'light' ? 0.24 : 0.22),
+    selection: mix(page, accent, mode === 'light' ? 0.22 : 0.34),
+    correct: base.correct,
+    correctSurface: mix(page, base.correct, mode === 'light' ? 0.07 : 0.1),
+    correctRule: mix(page, base.correct, mode === 'light' ? 0.38 : 0.42),
     plate: '#FFFFFF',
-    scrim: 'rgb(0 0 0 / 0.7)',
   };
 }
 
 // Text that must stay readable: [foreground, background, minimum ratio].
 const TEXT_PAIRS = [
+  ['accentInk', 'accent', 4.5],
   ['ink', 'page', 7],
   ['ink2', 'page', 7],
   ['ink3', 'page', 4.5],
   ['ink', 'surface2', 7],
+  ['ink', 'well', 7],
+  ['ink3', 'well', 4.5],
   ['ink2', 'surface2', 4.5],
   ['accent', 'page', 4.5],
   ['accent', 'surface', 4.5],
@@ -158,8 +148,8 @@ export function collectionTheme(collection) {
   return {
     lightCss: css(light),
     darkCss: css(dark),
-    lightPage: light.page,
-    darkPage: dark.page,
-    codeSurface: { light: light.surface, dark: dark.surface },
+    lightPage: light.ground,
+    darkPage: dark.ground,
+    codeSurface: { light: light.well, dark: dark.well },
   };
 }

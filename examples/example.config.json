@@ -10,5 +10,10 @@
   "pilot": [
     "field-reference",
     "measurement-exercises"
-  ]
+  ],
+  "publish": {
+    "engines": [
+      "chromium"
+    ]
+  }
 }

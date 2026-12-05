@@ -1,6 +1,9 @@
+// Configuration: locate and validate a collection's publisher.json. Every path the publisher
+// touches is derived here, relative to the configuration file unless overridden.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 
 const DEFAULT_ACCENT = { light: '#1F4FCC', dark: '#8FB0FF' };
 
@@ -28,12 +31,31 @@ const list = (value, label) => {
   return value;
 };
 
-export function loadConfig({ config, library } = {}) {
+export const ENGINES = ['chromium', 'firefox', 'webkit'];
+
+/** The configuration file: --config, $PUBLISHER_CONFIG, ./publisher.json, then the user config. */
+function configPath(explicit) {
   const workspaceConfig = path.resolve('publisher.json');
   const userConfig = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'standalone-html-publisher', 'publisher.json');
-  const file = path.resolve(config || process.env.PUBLISHER_CONFIG || (fs.existsSync(workspaceConfig) ? workspaceConfig : userConfig));
-  if (!fs.existsSync(file)) throw new Error('Configuration file missing. Use --config FILE or create publisher.json.');
-  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return path.resolve(explicit || process.env.PUBLISHER_CONFIG || (fs.existsSync(workspaceConfig) ? workspaceConfig : userConfig));
+}
+
+/** Default staging directory: one per configuration file, in the user cache, never in the collection. */
+function defaultStage(file) {
+  const cache = process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache');
+  const id = createHash('sha256').update(file).digest('hex').slice(0, 12);
+  return path.join(cache, 'standalone-html-publisher', `stage-${id}`);
+}
+
+export function loadConfig({ config, library, out } = {}) {
+  const file = configPath(config);
+  if (!fs.existsSync(file)) throw new Error(`Configuration file missing: ${file}. Use --config FILE or create publisher.json.`);
+  let raw;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new Error(`Configuration is not valid JSON (${file}): ${error.message}`);
+  }
   const root = path.resolve(path.dirname(file), library || process.env.PUBLISHER_LIBRARY_ROOT || raw.root || '.');
   const source = relativeLocation(raw.source || 'content', 'source');
   const destination = relativeLocation(raw.destination || 'published', 'destination');
@@ -72,8 +94,14 @@ export function loadConfig({ config, library } = {}) {
   if (!/^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i.test(language)) throw new Error('Set language to a BCP 47 language tag');
   const settingsKey = raw.settingsKey ?? 'standalone-html-publisher';
   if (!/^[\w-]+$/.test(settingsKey)) throw new Error('Set settingsKey to letters, digits, hyphens, or underscores');
+  const required = list(raw.publish?.engines ?? ['chromium', 'firefox', 'webkit'], 'publish.engines');
+  if (!required.length || required.some((engine) => !ENGINES.includes(engine))) {
+    throw new Error(`publish.engines must list one or more of: ${ENGINES.join(', ')}`);
+  }
+  const stage = path.resolve(out || process.env.PUBLISHER_STAGE || (raw.stage ? path.resolve(path.dirname(file), raw.stage) : defaultStage(file)));
   return {
-    root, source, destination, collections, language, settingsKey, mathBreaks,
+    file, root, source, destination, collections, language, settingsKey, mathBreaks, stage,
+    requiredEngines: [...new Set(required)],
     author: raw.author == null ? '' : text(raw.author, 'author'),
     attribution: raw.attribution == null ? '' : text(raw.attribution, 'attribution'),
     headingPattern: raw.heading ? new RegExp(text(raw.heading, 'heading'), 'u') : null,

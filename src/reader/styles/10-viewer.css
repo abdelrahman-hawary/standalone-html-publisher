@@ -1,0 +1,224 @@
+/* Viewer: figures and wide equations open full screen, over a blurred view of the page, with
+   zoom, pan, fit and a readout. Glass bars float over the stage. */
+
+.viewer {
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+.viewer[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.viewer::backdrop {
+  background: var(--scrim);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  backdrop-filter: blur(14px) saturate(120%);
+}
+
+.viewer-bar,
+.viewer-pan {
+  z-index: 1;
+  margin: 0.625rem;
+  border-radius: 1rem;
+  background: var(--glass-solid);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+}
+
+.viewer-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.3125rem 0.3125rem 0.3125rem 1rem;
+}
+
+.viewer-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink2);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.viewer-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.125rem;
+}
+
+.viewer-tools button,
+.viewer-pan button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--ink2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.viewer-zoom {
+  min-width: 3.25rem;
+  color: var(--ink3);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.viewer-close {
+  margin-inline-start: 0.25rem;
+  background: color-mix(in oklab, var(--ink) 8%, transparent) !important;
+}
+
+.viewer-tools button[aria-disabled='true'],
+.viewer-pan button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.viewer-tools button:not([aria-disabled='true']):hover,
+.viewer-pan button:not([aria-disabled='true']):hover {
+  background: color-mix(in oklab, var(--ink) 9%, transparent);
+  color: var(--ink);
+}
+
+.viewer:not([data-pannable]) .viewer-pan {
+  visibility: hidden;
+}
+
+.viewer-pan {
+  display: flex;
+  justify-content: center;
+  gap: 0.25rem;
+  justify-self: center;
+  padding: 0.25rem;
+}
+
+.viewer-stage {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.viewer-stage[data-pannable] {
+  cursor: grab;
+}
+
+.viewer-stage[data-pannable]:active {
+  cursor: grabbing;
+}
+
+.viewer-stage:focus-visible {
+  outline-offset: -4px;
+}
+
+.viewer-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 0.5rem;
+  background: var(--plate);
+  box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.6);
+}
+
+.viewer-canvas > svg,
+.viewer-canvas > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+[data-theme='dark'] .viewer-canvas > :is(svg, img) {
+  filter: var(--plate-filter);
+}
+
+/* Equations are set as text, so zoom changes their font size and they stay sharp. */
+.viewer-canvas[data-kind='math'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.viewer-canvas[data-kind='math'] .katex {
+  font-size: 1em;
+}
+
+@media (max-width: 34rem) {
+  .viewer-fit-label {
+    display: none;
+  }
+
+  .viewer-zoom {
+    min-width: 2.75rem;
+  }
+
+  .viewer-bar {
+    margin: 0.375rem;
+    padding-inline-start: 0.75rem;
+  }
+
+  .viewer-pan {
+    margin: 0.375rem;
+  }
+}
+
+@media (max-width: 25rem) {
+  .viewer-bar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .viewer-title {
+    margin-block: 0.3rem 0.1rem;
+  }
+
+  .viewer-tools {
+    justify-content: flex-end;
+  }
+}
+
+@media (max-height: 26rem) {
+  .viewer-bar,
+  .viewer-pan {
+    margin-block: 0.25rem;
+    padding-block: 0;
+  }
+
+  .viewer-tools button,
+  .viewer-pan button {
+    min-block-size: 2.5rem;
+  }
+}

@@ -36,8 +36,10 @@ published/
 | `settingsKey` | Prefix for saved reading preferences. Set a distinct key for each publisher configuration that needs its own preferences where the browser supports local storage. |
 | `pilot` | Source basenames, without `.md`, selected by `--pilot`. |
 | `mathBreaks` | `inline` and `display` arrays of literal `{ "from": "…", "to": "…" }` TeX substitutions for layout. The generated math annotation keeps the original expression. |
+| `stage` | Staging directory, relative to the configuration. Defaults to a directory per configuration under `$XDG_CACHE_HOME/standalone-html-publisher` or `~/.cache/standalone-html-publisher`. `--out DIR` and `PUBLISHER_STAGE` take precedence. |
+| `publish.engines` | Browser engines whose verification publication requires: any of `chromium`, `firefox`, and `webkit`. Defaults to all three. |
 
-Pass `--config FILE` or set `PUBLISHER_CONFIG` to choose a config explicitly. Without either, the CLI checks the current directory for `publisher.json`, then `standalone-html-publisher/publisher.json` under `$XDG_CONFIG_HOME` or `~/.config`. Set `--library DIR` or `PUBLISHER_LIBRARY_ROOT` to override the configured root.
+Pass `--config FILE` or set `PUBLISHER_CONFIG` to choose a config explicitly. Without either, the CLI checks the current directory for `publisher.json`, then `standalone-html-publisher/publisher.json` under `$XDG_CONFIG_HOME` or `~/.config`. Set `--library DIR` or `PUBLISHER_LIBRARY_ROOT` to override the configured root. Keep a private collection's configuration outside the repository; nothing in the publisher depends on a particular path.
 
 ## Author the Markdown
 
@@ -45,42 +47,52 @@ Start each file with an H1. Use headings for sections, Markdown tables for struc
 
 Use `$…$` for inline math and `$$…$$` for display math. Reference a local SVG or PNG from its own paragraph using standard Markdown image syntax. Keep the asset inside the collection’s source tree and write alt text that identifies the figure. Use a `mermaid` fence for diagrams generated at build time.
 
-To mark an answer, use a bold prefix such as `**Answer:** 200`, or place `**Solution**` on its own line before the worked material. Mark the correct item in a list of choices with a trailing `✓`. Answers are visible initially. The reader exposes answer hiding only when it recognizes answers, solutions, or marked choices.
+To mark an answer, use a bold prefix such as `**Answer:** 200`, or place `**Solution**` on its own line before the worked material. Under a bold question such as `**3. What does the sender do?**`, a paragraph that starts with a bold choice letter, such as `**B.** Encodes the message`, is also an answer. Write choices as a list of `A. …`, `B. …` items and mark the correct item with a trailing `✓`. Choices sit side by side in equal columns that wrap as the width allows. Answers are visible initially. The reader offers **Hide answers** only in documents where it recognizes answers, solutions, or marked choices.
 
 The [field reference](../examples/content/field-reference.md) shows figures, a table, and bidirectional text. The [measurement exercises](../examples/content/measurement-exercises.md) show choices, a worked equation, and a copyable code listing.
 
-## Verify a staged build
-
-The [quick start](../README.md#quick-start) shows a complete build and publication using the examples. For your own collection, pass its config to the same three commands. Keep the staging directory until publication completes so you can recheck or retry the same files.
-
-`npm run verify` reconciles the HTML with the Markdown, including text coverage, code, original TeX annotations, and figure counts. It checks for runtime resource requests and opens every document at 320, 390, 640, 768, 1024, 1440, 1920, and 2560 CSS pixels, in both themes, at 85%, 100%, and 135% reader text size. It covers toolbar fit, page reflow, text spacing, and keyboard interaction with the reading controls. The Chromium run also checks embedded font use and exact clipboard output where applicable.
-
-Run this block from an installed checkout to build the examples and verify that stage in all three engines. Set `config` to your own configuration file to verify a different collection. [Playwright browser installation and system dependencies](https://playwright.dev/docs/browsers#install-system-dependencies)
+## Build, verify, publish
 
 ```sh
-config=examples/example.config.json
-stage=$(mktemp -d) &&
-  npx playwright-core install chromium firefox webkit &&
-  npm run build -- --config "$config" --out "$stage" &&
-  npm run verify -- --config "$config" --out "$stage" --engine chromium &&
-  npm run verify -- --config "$config" --out "$stage" --engine firefox &&
-  npm run verify -- --config "$config" --out "$stage" --engine webkit
+npm run build   -- --config FILE      # render every document into the stage
+npm run verify  -- --config FILE --engine chromium --jobs 4
+npm run verify  -- --config FILE --engine firefox  --jobs 4
+npm run verify  -- --config FILE --engine webkit   --jobs 4
+npm run publish -- --config FILE      # install the verified stage
 ```
 
-For faster checks, both `build` and `verify` take `--collection CODE`, `--file TEXT`, or `--pilot`. The verifier also takes `--jobs N` and `--screenshots DIR`. Compare two sets captured from the same sources and settings with `npm run compare-screenshots -- BEFORE AFTER`.
+**Build** renders every source into the stage and records `publisher-manifest.json`: the SHA-256 of each staged file and one digest for the whole build. A source that cannot be rendered stops the build with its path. A complete build also removes staged HTML that no longer has a source. Building the same sources twice produces identical bytes.
 
-Run `npm test` after installing Chromium and Firefox to check configuration, publishing, and rendering behavior.
+**Verify** reads the manifest first and refuses a stage whose files changed after the build. It reconciles each document with its Markdown (text coverage, code listings, original TeX annotations, figure counts, marked answers) and fails on any runtime network request. It opens every document at 320, 360, 390, 430, 640, 768, 1024, 1280, 1440, 1920 and 2560 CSS pixels, in both themes, at 80%, 100% and 150% reader text size; in landscape phone and tablet viewports; at 200% browser text size; and with WCAG text spacing applied. It checks page reflow, toolbar fit, equation and figure sizing, label legibility, keyboard access to contents, reading settings, answers, the figure and equation viewer, and focus return. The Chromium run also checks which embedded font drew each glyph and the exact clipboard output of every Copy control. A run over the complete stage that passes writes `publisher-verified-ENGINE.json` for that build's digest.
 
-## Publish and distribute
+**Publish** requires a complete manifest, unchanged staged files, and a stamp from each engine in `publish.engines` for the same digest. It reports collection HTML that has no source and stops, unless `--prune` is given to remove those files. It installs every file by rename, hashes each installed file against the manifest, and checks the final inventory. A failed publication can be retried with the same stage; a new build discards the earlier stamps.
 
-`publish` expects the complete staged collection. It validates the expected HTML paths, prepares replacement files, then installs each file by rename. Run the browser verifier separately before publication. If a publication stops midway, run it again with the same checked stage.
+`build` and `verify` also take `--collection CODE`, `--file TEXT`, or `--pilot` for faster iteration; a partial verification never records a stamp. The verifier takes `--screenshots DIR` to save captures at 390 and 1440 pixels.
 
-Distribute a document as a single `.html` file. It embeds its own styles, scripts, font subsets, diagrams, and figures. Readers can open it from disk in a current browser with JavaScript available for the controls. Links that point to external sites still refer to those sites.
+Run `npm test` after installing Chromium and Firefox to check configuration, publication gating, and rendering behavior.
 
-## How the build is assembled
+## Distribute
 
-- `src/config.mjs` and `src/library.mjs` resolve the collection, classify source paths, and validate the output inventory.
-- `src/build.mjs` assembles the document with Markdown-it, KaTeX, Shiki, and Mermaid. Rendering happens at build time. Font subsets, static diagrams, and applicable notices travel with the HTML.
-- `src/template.mjs` embeds the reader. `src/verify.mjs` uses Playwright to compare source and output and exercise the result. Publication reads the stage without rerendering the Markdown.
+Distribute a document as a single `.html` file. It embeds its own styles, scripts, font subsets, diagrams, and figures, and makes no network requests. Readers can open it from disk in a current browser; JavaScript is needed only for the reading controls. Links that point to external sites still refer to those sites.
+
+## How the publisher is organized
+
+| Module | Responsibility |
+| --- | --- |
+| `src/cli.mjs`, `src/args.mjs` | The `build`, `verify`, and `publish` commands and their options. |
+| `src/config.mjs` | Reads and validates the configuration; resolves the root, stage, and required engines. |
+| `src/collection.mjs` | Discovers sources, applies filename rules and headings, and lists the expected output. |
+| `src/build.mjs` | Renders the corpus into the stage and writes the manifest. |
+| `src/render/markdown.mjs` | Markdown-it setup and the structural rules for questions, choices, answers, solutions, and figures. |
+| `src/render/math.mjs`, `code.mjs`, `figures.mjs` | KaTeX with source TeX annotations; Shiki highlighting adjusted for contrast; SVG, PNG, and Mermaid figures. |
+| `src/render/fonts.mjs`, `theme.mjs` | Per-document font subsets and notices; collection colours computed and contrast-checked in OKLab. |
+| `src/render/page.mjs` | The HTML shell: toolbar, contents, reading settings, viewer, and the content-aware sheet width. |
+| `src/reader/` | The reader's stylesheets (tokens, ambient light, chrome, layout, prose, blocks, figures, questions, viewer, print) and script. |
+| `src/stage.mjs`, `src/publish.mjs` | Manifest, verification stamps, atomic installation, and the publication gate. |
+| `src/verify/` | Source facts from independent Markdown scanning, and the browser checks. |
+
+The reader design is described in [the design system](design-system.md).
+
+## Versions
 
 The release version follows `YYYY.MM.N`, with `N` starting at 1 each month. The build number counts official publications across months. The Git tag is `vYYYY.MM.N`, and the release title is `YYYY.MM.N · Build B`.

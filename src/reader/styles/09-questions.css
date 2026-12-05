@@ -1,0 +1,224 @@
+/* Questions, choices, answers and worked solutions. Options sit side by side in equal columns,
+   sized per question by the longest option, and wrap as space runs out. Answers and solutions are
+   tinted panels with a full hairline edge, labelled by their own bold lead-in. */
+
+.doc .question {
+  margin-top: 1.7em;
+}
+
+.doc .question > strong:first-child {
+  font-size: 1em;
+}
+
+.doc .choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--choice-min, 14em)), 1fr));
+  gap: 0.5em;
+  margin: 0.2em 0 1.2em;
+  padding: 0;
+  list-style: none;
+}
+
+.doc .choice {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 0.55em;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0.5em 0.8em 0.55em 0.55em;
+  border-radius: 0.75em;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.doc .choice > p {
+  min-width: 0;
+  margin: 0;
+}
+
+.choice-key {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 1.65em;
+  height: 1.65em;
+  padding-inline: 0.3em;
+  border-radius: 0.45em;
+  background: color-mix(in oklab, var(--accent) 15%, transparent);
+  color: var(--accent);
+  font: 600 0.78em/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.choice > p > .choice-key {
+  margin-inline-end: 0.55em;
+  vertical-align: 0.08em;
+}
+
+.choice-punct {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: pre;
+}
+
+.doc .choice .katex {
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow: auto hidden;
+  vertical-align: -0.15em;
+  white-space: normal;
+}
+
+.doc .choice-correct {
+  padding-inline-end: 2.1em;
+  background: var(--correct-surface);
+  box-shadow: inset 0 0 0 1px var(--correct-rule);
+}
+
+.choice-correct .choice-key {
+  background: var(--correct);
+  color: var(--page);
+}
+
+.choice-mark {
+  position: absolute;
+  inset-inline-end: 0.6em;
+  inset-block-start: 0.55em;
+  color: var(--correct);
+  font-family: var(--sans);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.doc .answer,
+.doc .solution {
+  padding: 0.75em 1.05em;
+  border-radius: var(--r-panel);
+}
+
+.doc .answer {
+  background: var(--correct-surface);
+  box-shadow: inset 0 0 0 1px var(--correct-rule);
+}
+
+.doc .answer > strong:first-child {
+  color: var(--correct);
+}
+
+.doc .solution {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.doc .solution-label,
+.doc .answer-label {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  margin: 1.1em 0 0.5em;
+  color: var(--accent);
+}
+
+.doc .answer-label {
+  color: var(--correct);
+}
+
+.doc :is(.solution-label, .answer-label)::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, currentColor, transparent);
+  opacity: 0.35;
+}
+
+.doc .solution-label strong,
+.doc .answer-label strong {
+  color: inherit;
+}
+
+/* Reveal: answers and solutions are open <details>. The summary appears only when the reader hides
+   answers to test themselves; without the script everything stays visible. */
+
+.reveal {
+  display: block;
+}
+
+.reveal > .reveal-toggle {
+  display: none;
+}
+
+.reveal-content > :last-child {
+  margin-bottom: 0.95em;
+}
+
+[data-answers='hidden'] .reveal > .reveal-toggle,
+[data-answers='hidden'] .choices[data-answer]:not([data-shown]) + .reveal-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-height: 2.5rem;
+  margin-block: 0.15em 1.1em;
+  padding: 0 1em 0 0.85em;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 35%, transparent);
+  font: 600 0.8em/1 var(--sans);
+  color: var(--accent);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[data-answers='hidden'] .reveal > .reveal-toggle::-webkit-details-marker {
+  display: none;
+}
+
+[data-answers='hidden'] .reveal > .reveal-toggle::before,
+[data-answers='hidden'] .reveal-choice::before {
+  content: '';
+  width: 0.45em;
+  height: 0.45em;
+  border-inline-end: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+[data-answers='hidden'] .reveal[open] > .reveal-toggle::before {
+  transform: rotate(45deg) translate(-0.1em, -0.1em);
+}
+
+[data-answers='hidden'] :is(.reveal > .reveal-toggle, .reveal-choice):hover {
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+}
+
+.reveal-choice {
+  display: none;
+}
+
+[data-answers='hidden'] .choices[data-answer]:not([data-shown]) + .reveal-choice {
+  margin-top: -0.4em;
+}
+
+/* With answers hidden, the correct choice looks like the others until the reader reveals it. */
+[data-answers='hidden']:not([data-printing]) .choices[data-answer]:not([data-shown]) .choice-correct {
+  padding-inline-end: 0.8em;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+[data-answers='hidden']:not([data-printing]) .choices[data-answer]:not([data-shown]) .choice-correct .choice-key {
+  background: color-mix(in oklab, var(--accent) 15%, transparent);
+  color: var(--accent);
+}
+
+[data-answers='hidden']:not([data-printing]) .choices[data-answer]:not([data-shown]) .choice-mark {
+  display: none;
+}

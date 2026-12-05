@@ -4,14 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright-core';
-import { isWithin } from './config.mjs';
+import { isWithin } from '../config.mjs';
+import { escapeHtml } from './html.mjs';
 
 const require = createRequire(import.meta.url);
 const MERMAID_JS = require.resolve('mermaid/dist/mermaid.min.js');
 
-export function escapeHtml(str) {
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -35,10 +33,6 @@ const MAX_UPSCALE = 2.2;
 // Inline, a figure never shrinks below the width at which its labels read at this size; a
 // narrower screen pans the figure instead (and the viewer shows it whole).
 const LABEL_FLOOR_PX = 11.15;
-// Landscape figures up to this preferred width (em of body text) sit in the working margin;
-// tall ones stay in the text column so they do not push the next question down the page.
-const MARGIN_MAX_EM = 44;
-const MARGIN_MAX_ASPECT = 0.85;
 const EXPAND_ICON =
   '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -102,9 +96,8 @@ function inlineSvg(rawSvg, scope, labelledBy, { asImage = true } = {}) {
  */
 function figureHtml(inner, { caption = '', captionId = '', kind, preferredEm, floorPx, number, aspect = 1, nativeWidth }) {
   const label = caption ? ` <span class="figure-caption" id="${captionId}">${escapeHtml(caption)}</span>` : '';
-  const margin = kind !== 'png' && preferredEm <= MARGIN_MAX_EM && aspect <= MARGIN_MAX_ASPECT ? ' fig-margin' : '';
   return [
-    `<figure class="figure${margin}" data-kind="${kind}" style="--fig-w:${preferredEm.toFixed(1)}em;--fig-floor:${Math.ceil(floorPx)}px;--fig-viewport-width:${(74 / aspect).toFixed(2)}svh${nativeWidth ? `;--fig-native:${nativeWidth}px` : ''}">`,
+    `<figure class="figure" data-kind="${kind}" style="--fig-w:${preferredEm.toFixed(1)}em;--fig-floor:${Math.ceil(floorPx)}px;--fig-viewport-width:${(74 / aspect).toFixed(2)}svh${nativeWidth ? `;--fig-native:${nativeWidth}px` : ''}">`,
     `<div class="figure-frame" translate="no">${inner}</div>`,
     `<figcaption><span class="fig-num">Fig. ${number}</span>${label}<button type="button" class="expand-figure" data-expand aria-haspopup="dialog" aria-label="Expand figure ${number}">${EXPAND_ICON}<span>Expand figure</span></button><span class="figure-pan-hint" aria-hidden="true">Scroll sideways to see the full figure</span></figcaption>`,
     '</figure>',

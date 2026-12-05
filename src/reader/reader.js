@@ -5,9 +5,9 @@
   var THEME_KEY = settingsKey + '-theme';
   var SCALE_KEY = settingsKey + '-scale';
   var ANSWERS_KEY = settingsKey + '-answers';
-  var MIN = 85;
-  var MAX = 135;
-  var STEP = 5;
+  var SCALES = [80, 90, 100, 110, 120, 135, 150];
+
+  root.setAttribute('data-reader', '');
 
   function $(selector, scope) {
     return (scope || document).querySelector(selector);
@@ -19,7 +19,8 @@
 
   function save(key, value) {
     try {
-      localStorage.setItem(key, String(value));
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, String(value));
     } catch (e) {
       /* Storage can be unavailable for file:// pages; the choice then lasts for this visit. */
     }
@@ -30,18 +31,39 @@
     if (status) status.textContent = text;
   }
 
-  // Reading settings ----------------------------------------------------------------------
+  // Theme: Auto follows the system; Light and Dark are kept across visits ----------------------
+
+  var systemDark = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+
+  function applyTheme(pref, persist) {
+    if (pref !== 'light' && pref !== 'dark') pref = 'auto';
+    var theme = pref === 'auto' ? (systemDark && systemDark.matches ? 'dark' : 'light') : pref;
+    root.setAttribute('data-theme-pref', pref);
+    root.setAttribute('data-theme', theme);
+    $all('[data-theme-choice]').forEach(function (input) {
+      input.checked = input.value === pref;
+    });
+    var meta = $('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', meta.getAttribute('data-' + theme));
+    if (persist) {
+      save(THEME_KEY, pref === 'auto' ? null : pref);
+      announce('Theme: ' + pref);
+    }
+  }
+
+  if (systemDark) {
+    var onSystem = function () {
+      if (root.getAttribute('data-theme-pref') === 'auto') applyTheme('auto', false);
+    };
+    if (systemDark.addEventListener) systemDark.addEventListener('change', onSystem);
+    else if (systemDark.addListener) systemDark.addListener(onSystem);
+  }
+
+  // Text size ------------------------------------------------------------------------------------
 
   function currentScale() {
     var s = Math.round(parseFloat(getComputedStyle(root).getPropertyValue('--scale')) * 100);
-    return s >= MIN && s <= MAX ? s : 100;
-  }
-
-  function showTheme(theme) {
-    var toggle = $('[data-theme-toggle]');
-    if (toggle) toggle.setAttribute('aria-pressed', String(theme === 'dark'));
-    var meta = $('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', meta.getAttribute('data-' + theme));
+    return s >= SCALES[0] && s <= SCALES[SCALES.length - 1] ? s : 100;
   }
 
   function showScale(scale) {
@@ -53,21 +75,39 @@
     }
     var down = $('[data-scale="down"]');
     var up = $('[data-scale="up"]');
-    if (down) down.disabled = scale <= MIN;
-    if (up) up.disabled = scale >= MAX;
+    if (down) down.disabled = scale <= SCALES[0];
+    if (up) up.disabled = scale >= SCALES[SCALES.length - 1];
   }
 
-  // Blocks that still overflow after reflow pan on their own and become keyboard-reachable.
+  function stepScale(direction) {
+    var now = currentScale();
+    if (direction === 'reset') return 100;
+    var next = now;
+    for (var i = 0; i < SCALES.length; i++) {
+      if (direction === 'up' && SCALES[i] > now) {
+        next = SCALES[i];
+        break;
+      }
+      if (direction === 'down' && SCALES[i] < now) next = SCALES[i];
+    }
+    return next;
+  }
+
+  // Blocks that still overflow after reflow pan on their own and become keyboard-reachable ------
 
   var PANNABLE = '.math, .code-body, .table-scroll, .figure-frame, .doc :not(.math) > .katex';
   var LABELS = { math: 'Equation', katex: 'Equation', 'code-body': 'Code', 'table-scroll': 'Table', 'figure-frame': 'Figure' };
-  // An equation only slightly too wide is set up to 15% smaller to fit; beyond that it pans.
-  var MIN_FIT = 0.85;
+  // An equation only slightly too wide is set up to 12% smaller to fit; beyond that it pans and
+  // offers the inspector.
+  var MIN_FIT = 0.88;
+  var INSPECT_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   function markOverflow() {
     $all(PANNABLE).forEach(function (el) {
-      var tex = el.classList.contains('math') ? el.querySelector('.katex') : null;
+      var tex = el.classList.contains('math') ? el.querySelector(':scope > .katex') : null;
+      var inspect = tex && el.nextElementSibling && el.nextElementSibling.classList.contains('math-inspect') ? el.nextElementSibling : null;
       if (tex) tex.style.fontSize = '';
+      if (inspect) inspect.hidden = true;
       var over = el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1;
       if (over && tex) {
         var cs = getComputedStyle(el);
@@ -82,6 +122,18 @@
           over = el.scrollWidth > el.clientWidth + 1;
         }
         if (over) tex.style.fontSize = '';
+      }
+      if (over && tex && viewer.available) {
+        if (!inspect) {
+          inspect = document.createElement('button');
+          inspect.type = 'button';
+          inspect.className = 'math-inspect';
+          inspect.setAttribute('data-inspect-math', '');
+          inspect.setAttribute('aria-haspopup', 'dialog');
+          inspect.innerHTML = INSPECT_ICON + '<span>Inspect equation</span>';
+          el.parentNode.insertBefore(inspect, el.nextSibling);
+        }
+        inspect.hidden = false;
       }
       if (over === el.hasAttribute('data-overflow')) return;
       if (over) {
@@ -109,20 +161,22 @@
       pending = false;
       markOverflow();
       if (viewer.open) viewer.refit();
+      onScroll();
     });
   }
 
-  // Copy -----------------------------------------------------------------------------------
+  // Copy -----------------------------------------------------------------------------------------
 
   function copy(button) {
     var code = button.closest('.code').querySelector('pre code');
     var text = code ? code.textContent : '';
+    var label = button.querySelector('[data-copy-label]') || button;
     function done() {
       announce('Code copied');
-      button.textContent = 'Copied';
+      label.textContent = 'Copied';
       button.setAttribute('data-copied', '');
       setTimeout(function () {
-        button.textContent = 'Copy';
+        label.textContent = 'Copy';
         button.removeAttribute('data-copied');
       }, 1600);
     }
@@ -147,20 +201,22 @@
     }
   }
 
-  // Figure viewer: pan and zoom with pointer, wheel, pinch, keyboard or buttons -------------------
+  // Viewer: figures and equations, with pan and zoom by pointer, wheel, pinch, keyboard or buttons
 
   var viewer = (function () {
     var dialog = $('.viewer');
-    var api = { open: false, refit: function () {} };
+    var api = { open: false, available: false, refit: function () {} };
     if (!dialog || typeof dialog.showModal !== 'function') {
       $all('.expand-figure').forEach(function (b) {
         b.hidden = true;
       });
       return api;
     }
+    api.available = true;
     var stage = $('.viewer-stage', dialog);
     var canvas = $('.viewer-canvas', dialog);
     var title = $('.viewer-title', dialog);
+    var readout = $('[data-zoom-readout]', dialog);
     var panButtons = $all('[data-pan]', dialog);
     var zoomOut = $('[data-zoom="out"]', dialog);
     var zoomIn = $('[data-zoom="in"]', dialog);
@@ -170,13 +226,14 @@
     var h = 1;
     var scale = 1;
     var fit = 1;
+    var natural = 1;
     var x = 0;
     var y = 0;
-    var raster = false;
+    var kind = 'svg';
     var pointers = new Map();
 
     function limit() {
-      return Math.max(fit * 8, raster ? 2 : 4);
+      return Math.max(fit * 8, kind === 'img' ? 2 : 4);
     }
 
     function available(button, canAct) {
@@ -188,30 +245,36 @@
       var sh = stage.clientHeight;
       var cw = w * scale;
       var ch = h * scale;
-      // Keep the figure in view: centred when smaller than the stage, edge-bounded when larger.
-      x = cw <= sw ? (sw - cw) / 2 : Math.min(0, Math.max(sw - cw, x));
-      y = ch <= sh ? (sh - ch) / 2 : Math.min(0, Math.max(sh - ch, y));
-      // Size, not a CSS scale, so vector figures are re-laid out and stay sharp.
+      // Keep the content in view: centred when smaller than the stage; when larger, panning stops
+      // a small inset past each edge, so the reader can see where the content ends.
+      var inset = 16;
+      x = cw <= sw ? (sw - cw) / 2 : Math.min(inset, Math.max(sw - cw - inset, x));
+      y = ch <= sh ? (sh - ch) / 2 : Math.min(inset, Math.max(sh - ch - inset, y));
+      // Size, not a CSS scale, so vector figures are laid out again and stay sharp; equations
+      // change their font size for the same reason.
       canvas.style.width = cw + 'px';
       canvas.style.height = ch + 'px';
+      if (kind === 'math') canvas.style.fontSize = 16 * scale + 'px';
       canvas.style.transform = 'translate(' + x + 'px,' + y + 'px)';
       stage.toggleAttribute('data-pannable', cw > sw + 1 || ch > sh + 1);
+      dialog.toggleAttribute('data-pannable', cw > sw + 1 || ch > sh + 1);
       var directions = {
-        left: cw > sw + 1 && x < -1,
-        right: cw > sw + 1 && x > sw - cw + 1,
-        up: ch > sh + 1 && y < -1,
-        down: ch > sh + 1 && y > sh - ch + 1
+        left: cw > sw + 1 && x < inset - 1,
+        right: cw > sw + 1 && x > sw - cw - inset + 1,
+        up: ch > sh + 1 && y < inset - 1,
+        down: ch > sh + 1 && y > sh - ch - inset + 1
       };
       panButtons.forEach(function (button) {
         available(button, directions[button.dataset.pan]);
       });
       available(zoomOut, scale > fit + 0.001);
-      available(fitButton, scale > fit + 0.001);
+      available(fitButton, Math.abs(scale - fit) > 0.001);
       available(zoomIn, scale < limit() - 0.001);
+      if (readout) readout.textContent = Math.round((scale / natural) * 100) + '%';
     }
 
     function panBy(direction) {
-      var step = 0.1 * Math.min(stage.clientWidth, stage.clientHeight);
+      var step = 0.12 * Math.min(stage.clientWidth, stage.clientHeight);
       if (direction === 'left') x += step;
       else if (direction === 'right') x -= step;
       else if (direction === 'up') y += step;
@@ -232,11 +295,11 @@
     }
 
     function fitScale() {
-      var pad = Math.min(24, stage.clientWidth * 0.08, stage.clientHeight * 0.08);
+      var pad = Math.min(72, stage.clientWidth * 0.1, stage.clientHeight * 0.1);
       return Math.min(
         Math.max(1, stage.clientWidth - pad) / w,
         Math.max(1, stage.clientHeight - pad) / h,
-        raster ? 1 : Infinity
+        kind === 'img' ? 1 : kind === 'math' ? 3 : Infinity
       );
     }
 
@@ -276,12 +339,22 @@
       });
     }
 
-    function open(figure, from) {
+    function show(from, heading) {
+      title.textContent = heading;
+      trigger = from;
+      if (!dialog.open) dialog.showModal();
+      api.open = true;
+      toFit();
+    }
+
+    function openFigure(figure, from) {
       var graphic = figure.querySelector('.figure-frame > svg, .figure-frame > img');
       if (!graphic) return;
       var copyNode = graphic.cloneNode(true);
-      raster = graphic.localName === 'img';
-      if (!raster) {
+      kind = graphic.localName === 'img' ? 'img' : 'svg';
+      canvas.removeAttribute('data-kind');
+      canvas.style.fontSize = '';
+      if (kind === 'svg') {
         w = graphic.viewBox.baseVal.width;
         h = graphic.viewBox.baseVal.height;
         copyNode.removeAttribute('aria-labelledby');
@@ -291,18 +364,42 @@
         h = graphic.naturalHeight || graphic.height;
         copyNode.setAttribute('draggable', 'false');
       }
+      natural = kind === 'img' ? 1 : graphic.getBoundingClientRect().width / w || 1;
       copyNode.setAttribute('aria-hidden', 'true');
       canvas.textContent = '';
       canvas.appendChild(copyNode);
       var caption = figure.querySelector('.figure-caption');
       var num = figure.querySelector('.fig-num');
-      title.textContent = (num ? num.textContent + '  ' : '') + (caption ? caption.textContent : '');
-      trigger = from;
-      dialog.showModal();
-      api.open = true;
-      toFit();
-      var detail = raster ? 0.8 : (parseFloat(figure.style.getPropertyValue('--fig-floor')) || 0) * 1.16 / w;
+      show(from, (num ? num.textContent + '  ' : '') + (caption ? caption.textContent : ''));
+      var detail = kind === 'img' ? 0.8 : (parseFloat(figure.style.getPropertyValue('--fig-floor')) || 0) * 1.16 / w;
       if (detail > fit * 1.25) zoomTo(detail);
+      stage.focus({ preventScroll: true });
+    }
+
+    function openMath(block, from) {
+      var tex = block.querySelector(':scope > .katex');
+      if (!tex) return;
+      kind = 'math';
+      canvas.setAttribute('data-kind', 'math');
+      canvas.textContent = '';
+      canvas.style.width = '';
+      canvas.style.height = '';
+      canvas.style.fontSize = '16px';
+      var copyNode = tex.cloneNode(true);
+      copyNode.style.fontSize = '';
+      copyNode.setAttribute('aria-hidden', 'true');
+      canvas.appendChild(copyNode);
+      // Measure at 16px, once the dialog is open and laid out, with some breathing room; zoom
+      // then scales the type.
+      dialog.showModal();
+      var box = copyNode.getBoundingClientRect();
+      w = Math.ceil(box.width) + 48;
+      h = Math.ceil(box.height) + 40;
+      natural = parseFloat(getComputedStyle(tex).fontSize) / 16 || 1;
+      show(from, 'Equation');
+      // Fitting a long derivation can shrink it past reading size: open it at its size in the
+      // text instead, from the start of its lines, and let the reader pan or zoom out.
+      if (natural > fit * 1.25) zoomTo(natural, x, stage.clientHeight / 2);
       stage.focus({ preventScroll: true });
     }
 
@@ -352,6 +449,12 @@
       { passive: false }
     );
 
+    stage.addEventListener('dblclick', function (e) {
+      var r = stage.getBoundingClientRect();
+      if (scale > fit + 0.001) toFit();
+      else zoomTo(scale * 2, e.clientX - r.left, e.clientY - r.top);
+    });
+
     function position(e) {
       return { x: e.clientX, y: e.clientY };
     }
@@ -395,9 +498,10 @@
     stage.addEventListener('pointercancel', release);
     stage.addEventListener('lostpointercapture', release);
 
-    api.openFigure = open;
+    api.openFigure = openFigure;
+    api.openMath = openMath;
     api.refit = function () {
-      var fitted = scale <= fit + 0.001;
+      var fitted = Math.abs(scale - fit) < 0.001;
       fit = fitScale();
       scale = fitted ? fit : Math.max(fit, Math.min(limit(), scale));
       draw();
@@ -405,7 +509,7 @@
     return api;
   })();
 
-  // Answers: the reader may hide answers and solutions to test themselves ---------------------
+  // Answers: the reader may hide answers and solutions to test themselves -----------------------
 
   var answersButton = $('[data-answers-toggle]');
   var reveals = $all('details.reveal');
@@ -434,8 +538,7 @@
     });
     if (answersButton) {
       answersButton.setAttribute('aria-pressed', String(hidden));
-      answersButton.setAttribute('aria-label', hidden ? 'Show answers' : 'Hide answers');
-      answersButton.title = hidden ? 'Show answers' : 'Hide answers to test yourself';
+      answersButton.title = hidden ? 'Answers are hidden. Select to show them.' : 'Hide answers to test yourself';
     }
     if (persist) {
       save(ANSWERS_KEY, hidden ? 'hidden' : 'shown');
@@ -461,64 +564,67 @@
     });
   });
 
-  // Contents -----------------------------------------------------------------------------------
-
-  var toc = $('dialog.toc');
-  var tocTrigger = null;
-  var tocTarget = null;
-  if (toc) {
-    toc.addEventListener('click', function (e) {
-      var link = e.target.closest && e.target.closest('a');
-      if (link) {
-        tocTarget = document.getElementById(decodeURIComponent(link.getAttribute('href').slice(1)));
-        toc.close();
-      } else if (e.target === toc || (e.target.closest && e.target.closest('[data-toc-close]'))) {
-        toc.close();
-      }
-    });
-    // After a jump, focus moves to the chosen section; otherwise it returns to the button.
-    toc.addEventListener('close', function () {
-      var target = tocTarget;
-      tocTarget = null;
-      setTimeout(function () {
-        if (target) {
-          target.setAttribute('tabindex', '-1');
-          target.focus({ preventScroll: true });
-        } else if (tocTrigger) {
-          tocTrigger.focus();
-        }
-      }, 0);
-    });
-  }
-
-  function openContents(from) {
-    tocTrigger = from;
-    var current = currentSection();
-    $all('a', toc).forEach(function (a) {
-      if (current && a.getAttribute('href') === '#' + current.id) a.setAttribute('aria-current', 'true');
-      else a.removeAttribute('aria-current');
-    });
-    toc.showModal();
-    var active = $('a[aria-current]', toc) || $('a', toc);
-    if (active) active.focus();
-  }
-
-  // Running head: shows the current section, slides away while reading down the page and
-  // returns on the way up. Keyboard focus inside it keeps it in place (CSS :focus-within).
+  // Running head and popovers ------------------------------------------------------------------
 
   var bar = $('.bar');
   var barTitle = $('[data-bar-title]');
+  var progress = $('[data-progress]');
   var sections = $all('.doc h2[id]');
   var lastY = window.scrollY;
 
   function currentSection() {
-    var line = (bar ? bar.offsetHeight : 48) + 24;
+    var line = (bar ? bar.getBoundingClientRect().bottom : 64) + 24;
     var found = null;
     for (var i = 0; i < sections.length; i++) {
       if (sections[i].getBoundingClientRect().top <= line) found = sections[i];
       else break;
     }
     return found;
+  }
+
+  // Popovers open below the bar, aligned with its right edge.
+  $all('.pop[popover]').forEach(function (pop) {
+    var invoker = $('[popovertarget="' + pop.id + '"]');
+    pop.addEventListener('beforetoggle', function (e) {
+      if (e.newState !== 'open') return;
+      var r = (bar || invoker).getBoundingClientRect();
+      pop.style.setProperty('--pop-top', Math.max(8, r.bottom + 8) + 'px');
+      pop.style.setProperty('--pop-right', Math.max(8, document.documentElement.clientWidth - r.right) + 'px');
+      if (pop.id === 'contents') {
+        var current = currentSection();
+        $all('a', pop).forEach(function (a) {
+          if (current && a.getAttribute('href') === '#' + current.id) a.setAttribute('aria-current', 'true');
+          else a.removeAttribute('aria-current');
+        });
+      }
+    });
+    pop.addEventListener('toggle', function (e) {
+      var open = e.newState === 'open';
+      if (invoker) invoker.setAttribute('aria-expanded', String(open));
+      if (!open) return;
+      var first = $('a[aria-current]', pop) || $('a, input:checked, button', pop);
+      if (first) {
+        first.focus({ preventScroll: true });
+        if (first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  });
+
+  var toc = $('#contents');
+  if (toc) {
+    toc.addEventListener('click', function (e) {
+      var link = e.target.closest && e.target.closest('a');
+      if (!link) return;
+      e.preventDefault();
+      var id = decodeURIComponent(link.getAttribute('href').slice(1));
+      var target = document.getElementById(id);
+      toc.hidePopover();
+      if (!target) return;
+      history.pushState(null, '', '#' + encodeURIComponent(id));
+      target.setAttribute('tabindex', '-1');
+      target.scrollIntoView({ block: 'start' });
+      target.focus({ preventScroll: true });
+    });
   }
 
   var scrolling = false;
@@ -528,11 +634,14 @@
     requestAnimationFrame(function () {
       scrolling = false;
       var y = window.scrollY;
-      if (bar) {
+      var popOpen = !!$('.pop:popover-open');
+      if (bar && !popOpen) {
         if (y > lastY + 4 && y > 240) bar.setAttribute('data-away', '');
         else if (y < lastY - 4 || y <= 240) bar.removeAttribute('data-away');
       }
       lastY = y;
+      var max = document.documentElement.scrollHeight - window.innerHeight;
+      if (progress) progress.parentNode.style.setProperty('--progress', max > 0 ? Math.min(1, y / max).toFixed(4) : '0');
       if (barTitle) {
         var sec = currentSection();
         var text = sec ? sec.getAttribute('data-section-title') || sec.textContent : barTitle.getAttribute('data-collection');
@@ -541,18 +650,17 @@
     });
   }
 
-  // Wiring -------------------------------------------------------------------------------------
+  // Wiring ---------------------------------------------------------------------------------------
 
-  showTheme(root.getAttribute('data-theme'));
+  applyTheme(root.getAttribute('data-theme-pref'), false);
   showScale(currentScale());
-  if (bar) {
-    var updateBarOffset = function () {
-      root.style.setProperty('--bar-offset', bar.offsetHeight + 'px');
-    };
-    updateBarOffset();
-    new ResizeObserver(updateBarOffset).observe(bar);
-  }
   if (root.getAttribute('data-answers') === 'hidden') showAnswers(true, false);
+  else if (answersButton) answersButton.title = 'Hide answers to test yourself';
+
+  document.addEventListener('change', function (event) {
+    var input = event.target;
+    if (input.hasAttribute && input.hasAttribute('data-theme-choice')) applyTheme(input.value, true);
+  });
 
   document.addEventListener('click', function (event) {
     var target = event.target;
@@ -561,15 +669,10 @@
     if (!button) return;
     if (button.hasAttribute('data-expand') && viewer.openFigure) {
       viewer.openFigure(button.closest('.figure'), button);
-    } else if (button.hasAttribute('data-theme-toggle')) {
-      var theme = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-theme', theme);
-      showTheme(theme);
-      save(THEME_KEY, theme);
+    } else if (button.hasAttribute('data-inspect-math') && viewer.openMath) {
+      viewer.openMath(button.previousElementSibling, button);
     } else if (button.hasAttribute('data-scale')) {
-      var action = button.getAttribute('data-scale');
-      var next = action === 'reset' ? 100 : currentScale() + (action === 'up' ? STEP : -STEP);
-      next = Math.max(MIN, Math.min(MAX, next));
+      var next = stepScale(button.getAttribute('data-scale'));
       showScale(next);
       save(SCALE_KEY, next);
       announce('Text size ' + next + '%');
@@ -585,8 +688,6 @@
       announce(correct ? 'Answer: ' + correct.textContent.trim() : 'Answer shown');
       list.setAttribute('tabindex', '-1');
       list.focus();
-    } else if (button.hasAttribute('data-contents') && toc) {
-      openContents(button);
     }
   });
 
@@ -594,4 +695,5 @@
   window.addEventListener('scroll', onScroll, { passive: true });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(relayout);
   markOverflow();
+  onScroll();
 })();

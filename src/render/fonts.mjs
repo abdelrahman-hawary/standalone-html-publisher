@@ -10,7 +10,7 @@ import subsetFont from 'subset-font';
 import * as hb from 'harfbuzzjs';
 
 const require = createRequire(import.meta.url);
-const FONT_DIR = path.resolve(import.meta.dirname, '..', 'fonts');
+const FONT_DIR = path.resolve(import.meta.dirname, '..', '..', 'fonts');
 const vendored = (file) => path.join(FONT_DIR, file);
 const fontsource = (pkg, file) => path.join(path.dirname(require.resolve(`${pkg}/package.json`)), 'files', file);
 const KATEX_CSS = require.resolve('katex/dist/katex.min.css');
@@ -49,7 +49,7 @@ const FIGURE_FAMILIES = {
 const FIGURE_FILL = { 400: 'DejaVuSans.ttf', 600: 'DejaVuSans-Bold.ttf', 700: 'DejaVuSans-Bold.ttf' };
 
 // Interface strings that do not come from the sources.
-const UI_TEXT = 'Copy Copied Contents Expand figure Fit to view A−A+ 0123456789% ✓';
+const UI_TEXT = 'Contents sections Reading settings Theme Auto Light Dark Text size Smaller Larger Hide answers Show answer solution Show solution Copy Copied Code Expand figure Inspect Fit Zoom Equation About min read Back to the top Scroll sideways to see the full figure 0123456789%·–−+ ✓ Aa';
 const ARABIC_RE = /[؀-ۿ]/;
 const license = (file) => path.join(FONT_DIR, 'licenses', file);
 const packageLicense = (name) => path.join(path.dirname(require.resolve(`${name}/package.json`)), 'LICENSE');

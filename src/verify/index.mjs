@@ -1,163 +1,25 @@
-// Verify generated HTML against its Markdown sources and in a real browser.
-//
-//   node src/verify.mjs [--config FILE] [--out DIR] [--collection CODE] [--file TEXT] [--pilot] [--screenshots DIR]
-//                       [--engine chromium|firefox|webkit] [--jobs N]
+// Verify the staged HTML against its Markdown sources and in a real browser engine.
 //
 // Chromium runs every check. Firefox and WebKit skip the two that need Chromium's DevTools
-// protocol or clipboard permissions: which platform font drew each glyph, and Copy.
-//
-// Source checks use their own simple Markdown scanning, independent of the build's parser.
+// protocol or clipboard permissions: which platform font drew each glyph, and Copy. A run over
+// the complete stage that passes records a stamp for the build's manifest digest; publication
+// requires a stamp from every engine the configuration lists.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
-import { discoverDocuments, parseHeading, selectDocuments } from './library.mjs';
-import { loadConfig } from './config.mjs';
-import { parseArgs } from './cli.mjs';
-import { measureDrawing } from './figures.mjs';
+import { discoverDocuments, parseHeading, selectDocuments } from '../collection.mjs';
+import { measureDrawing } from '../render/figures.mjs';
+import { readManifest, writeStamp } from '../stage.mjs';
+import { checkWords, normTex, sourceFacts, staticChecks, words } from './source.mjs';
 
 // Widths in CSS pixels; 640 and 320 are also a 1280px screen at 200% and 400% browser zoom.
-const WIDTHS = [320, 390, 640, 768, 1024, 1440, 1920, 2560];
-const SCALES = [85, 100, 135];
+const WIDTHS = [320, 360, 390, 430, 640, 768, 1024, 1280, 1440, 1920, 2560];
+// The reader's smallest, default and largest text sizes.
+const SCALES = [80, 100, 150];
 const ENGINES = { chromium, firefox, webkit };
 let ENGINE = 'chromium';
 let clipboardQueue = Promise.resolve();
-
-// ---------------------------------------------------------------- source facts
-
-function scanSource(markdown) {
-  const code = [];
-  const prose = [];
-  let fence = null;
-  let buf = [];
-  for (const line of markdown.split('\n')) {
-    const m = line.match(/^(\s*)(`{3,}|~{3,})\s*([\w-]*)\s*$/);
-    if (fence) {
-      if (m && m[2][0] === fence.marker[0] && m[2].length >= fence.marker.length && !m[3]) {
-        code.push({ lang: fence.lang, text: buf.join('\n') });
-        fence = null;
-        buf = [];
-      } else {
-        buf.push(line.slice(Math.min(fence.indent, line.match(/^\s*/)[0].length)));
-      }
-      continue;
-    }
-    if (m && m[3] !== undefined && /^\s*(`{3,}|~{3,})/.test(line)) {
-      fence = { marker: m[2], lang: m[3].toLowerCase(), indent: m[1].length };
-      continue;
-    }
-    prose.push(line);
-  }
-  if (fence) throw new Error('Unclosed code fence in source');
-  return { code, prose: prose.join('\n') };
-}
-
-const isEscaped = (s, i) => {
-  let n = 0;
-  for (let j = i - 1; j >= 0 && s[j] === '\\'; j--) n++;
-  return n % 2 === 1;
-};
-
-/** Math segments in reading order, and the prose with math removed. */
-function scanMath(prose) {
-  const noSpans = prose.replace(/`[^`\n]*`/g, (s) => s.replace(/\$/g, '\u0000'));
-  const math = [];
-  let text = '';
-  let i = 0;
-  while (i < noSpans.length) {
-    if (noSpans[i] === '$' && !isEscaped(noSpans, i)) {
-      if (noSpans[i + 1] === '$') {
-        const end = noSpans.indexOf('$$', i + 2);
-        if (end > -1) {
-          math.push(noSpans.slice(i + 2, end));
-          text += ' ';
-          i = end + 2;
-          continue;
-        }
-      } else if (noSpans[i + 1] && !/\s/.test(noSpans[i + 1])) {
-        let j = i + 1;
-        let end = -1;
-        // Inline math may wrap within a paragraph or list item, never across blocks.
-        const blockEnd = (k) => noSpans[k] === '\n' && /^\n\s*(\n|[-*+] |\d+\. |#|>|$)/.test(noSpans.slice(k, k + 8));
-        while (j < noSpans.length && !blockEnd(j)) {
-          if (noSpans[j] === '$' && !isEscaped(noSpans, j)) {
-            if (noSpans[j + 1] === '$') {
-              j += 2;
-              continue;
-            }
-            if (!/\s/.test(noSpans[j - 1])) {
-              end = j;
-              break;
-            }
-          }
-          j++;
-        }
-        if (end > i + 1) {
-          math.push(noSpans.slice(i + 1, end));
-          text += ' ';
-          i = end + 1;
-          continue;
-        }
-      }
-    }
-    text += noSpans[i];
-    i++;
-  }
-  return { math, text: text.replace(/\u0000/g, '$') };
-}
-
-const normTex = (s) => s.replace(/\s+/g, ' ').trim();
-const words = (s) => s.normalize('NFC').match(/[\p{L}\p{M}\p{N}]+/gu) || [];
-
-function sourceFacts(markdown) {
-  const { code, prose } = scanSource(markdown);
-  const { math, text } = scanMath(prose);
-  const lines = prose.split('\n');
-  const h1 = lines.find((l) => /^# /.test(l)).slice(2);
-  const body = text
-    .split('\n')
-    .filter((l) => !/^# /.test(l))
-    .join('\n')
-    .replace(/^(\s*>)*\s*\d+[.)]\s/gm, ' ')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, ' $1 ')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, ' $1 ')
-    .replace(/\\([\\`*_{}[\]()#+\-.!$|>])/g, '$1');
-  return {
-    h1,
-    code: code.filter((c) => c.lang !== 'mermaid'),
-    diagrams: code.filter((c) => c.lang === 'mermaid').length,
-    figures: (prose.match(/!\[[^\]]*\]\([^)]*\)/g) || []).length,
-    math: math.map(normTex),
-    words: words(body),
-    correct: lines.filter((l) => /^\s*[-*] .*✓\s*$/.test(l)).length,
-    marked: lines.filter(line =>
-      /^\*\*(?:Answer|Solution)s?(?:\s*(?:\([^)]*\)|[—–-]\s+[^*]+))?(?::\*\*|\*\*(?:\s*$|\s*[:·]))/i.test(line)).length,
-  };
-}
-
-function checkWords(expected, actual) {
-  const index = expected.findIndex((word, i) => word !== actual[i]);
-  if (index >= 0) return `word ${index + 1}: expected "${expected[index]}", got "${actual[index] || '(end)'}"`;
-  if (expected.length !== actual.length) return `expected ${expected.length} words, got ${actual.length}`;
-  return null;
-}
-
-// ---------------------------------------------------------------- static file checks
-
-function staticChecks(html) {
-  const problems = [];
-  const resource = /<(?:script|img|iframe|link|source|video|audio|object|embed)\b[^>]*\b(?:src|href|data)\s*=\s*["'](?!data:|#)[^"']+/gi;
-  const hits = html.match(resource);
-  if (hits) problems.push(`external resource reference: ${hits[0].slice(0, 80)}`);
-  const styles = [
-    ...[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((match) => match[1]),
-    ...[...html.matchAll(/<[^>]+\sstyle=(["'])(.*?)\1/gis)].map((match) => match[2]),
-  ];
-  if (styles.some((style) => /url\(\s*['"]?(?!data:|#)[^'")]+/i.test(style))) problems.push('CSS url() to a non-embedded resource');
-  if (styles.some((style) => /@import\b/i.test(style))) problems.push('CSS @import');
-  if (/xlink:href\s*=\s*["'](?!#|data:)/i.test(html)) problems.push('SVG link to an external resource');
-  return problems;
-}
 
 // ---------------------------------------------------------------- browser checks
 
@@ -165,7 +27,7 @@ async function readPage(page) {
   return page.evaluate(() => {
     const doc = document.querySelector('.doc');
     const clone = doc.cloneNode(true);
-    clone.querySelectorAll('.doc-head, .katex, .code, svg, .choice-mark, .expand-figure, .fig-num, .figure-pan-hint, .reveal-toggle, .reveal-choice').forEach((n) => n.replaceWith(' '));
+    clone.querySelectorAll('.katex, .code, svg, .choice-mark, .expand-figure, .math-inspect, .fig-num, .figure-pan-hint, .reveal-toggle, .reveal-choice').forEach((n) => n.replaceWith(' '));
     const svgs = [...doc.querySelectorAll('.figure-frame > svg')].map((s) => {
       const r = s.getBoundingClientRect();
       const vb = (s.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
@@ -255,8 +117,8 @@ async function layoutMetrics(page, theme, scale) {
   await frames(page);
   return page.evaluate(() => {
     const vw = window.innerWidth;
-    const bar = document.querySelector('.bar-inner');
-    const buttons = [...document.querySelectorAll('.bar button')].filter((b) => b.offsetParent !== null);
+    const bar = document.querySelector('.bar-glass');
+    const buttons = [...document.querySelectorAll('.bar button, .bar a')].filter((b) => b.offsetParent !== null);
     const over = [...document.querySelectorAll('.math')].filter((m) => m.clientWidth > 0 && m.scrollWidth > m.clientWidth + 1);
     const pans = [...document.querySelectorAll('.math, .code-body, .table-scroll, .figure-frame, .doc :not(.math) > .katex')]
       .filter((m) => m.clientWidth > 0 && m.scrollWidth > m.clientWidth + 1);
@@ -281,7 +143,10 @@ async function layoutMetrics(page, theme, scale) {
       minLabel,
       smallestMath:
         Math.min(Infinity, ...[...document.querySelectorAll('.math > .katex')].map((k) => parseFloat(getComputedStyle(k).fontSize))) /
-        parseFloat(getComputedStyle(document.querySelector('.page')).fontSize),
+        parseFloat(getComputedStyle(document.querySelector('.sheet')).fontSize),
+      // The sheet never shrinks the prose measure below what the viewport allows.
+      sheetOverflow: document.querySelector('.sheet').getBoundingClientRect().right - vw,
+      inspectors: [...document.querySelectorAll('.math-inspect')].filter((b) => !b.hidden && b.offsetParent !== null).length,
     };
   });
 }
@@ -325,9 +190,10 @@ async function textSpacingCheck(page) {
     const clipped = [];
     for (const el of document.querySelectorAll('.bar *, .doc p, .doc li, .doc h2, .doc h3, figcaption, .answer, .solution, .copy, .expand-figure')) {
       const cs = getComputedStyle(el);
+      if (el.clientWidth <= 1) continue; // visually hidden text
       if ((cs.overflowY === 'hidden' || cs.overflowY === 'clip') && el.scrollHeight > el.clientHeight + 1) clipped.push(el.textContent.trim().slice(0, 40));
     }
-    const bar = document.querySelector('.bar-inner');
+    const bar = document.querySelector('.bar-glass');
     const result = {
       pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
       barOverflow: bar.scrollWidth - bar.clientWidth,
@@ -475,29 +341,40 @@ async function readerChecks(page, dom) {
   if (hasToc) {
     await page.focus('[data-contents]');
     await page.keyboard.press('Enter');
-    const opened = await page.evaluate(() => ({
-      open: document.querySelector('dialog.toc').open,
-      focus: !!document.activeElement.closest('dialog.toc'),
-      items: document.querySelectorAll('dialog.toc a').length,
-    }));
-    if (!opened.open || !opened.focus || opened.items !== sections) problems.push(`contents: ${JSON.stringify(opened)}`);
+    await frames(page);
+    const opened = await page.evaluate(() => {
+      const pop = document.getElementById('contents');
+      const r = pop.getBoundingClientRect();
+      return {
+        open: pop.matches(':popover-open'),
+        focus: !!document.activeElement.closest('#contents'),
+        items: pop.querySelectorAll('a').length,
+        inside: r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0,
+        expanded: document.querySelector('[data-contents]').getAttribute('aria-expanded'),
+      };
+    });
+    if (!opened.open || !opened.focus || opened.items !== sections || !opened.inside || opened.expanded !== 'true') {
+      problems.push(`contents: ${JSON.stringify(opened)}`);
+    }
     await page.keyboard.press('Escape');
-    const closed = await page.evaluate(() => ({ open: document.querySelector('dialog.toc').open, back: document.activeElement.hasAttribute('data-contents') }));
+    await frames(page);
+    const closed = await page.evaluate(() => ({
+      open: document.getElementById('contents').matches(':popover-open'),
+      back: document.activeElement.hasAttribute('data-contents'),
+    }));
     if (closed.open || !closed.back) problems.push(`contents did not close cleanly: ${JSON.stringify(closed)}`);
     await page.click('[data-contents]');
-    await page.click('dialog.toc li:last-child a');
+    await page.click('#contents li:last-child a');
+    await frames(page);
     const jumped = await page.evaluate(() => {
       const id = decodeURIComponent(location.hash.slice(1));
       const h = document.getElementById(id);
       const bar = document.querySelector('.bar').getBoundingClientRect();
       const r = h && h.getBoundingClientRect();
-      return { open: document.querySelector('dialog.toc').open, top: r ? Math.round(r.top) : null, barBottom: Math.round(bar.bottom) };
+      return { open: document.getElementById('contents').matches(':popover-open'), top: r ? Math.round(r.top) : null, barBottom: Math.round(bar.bottom), focus: document.activeElement === h };
     });
-    if (jumped.open || jumped.top === null || jumped.top + 1 < Math.max(0, jumped.barBottom)) {
+    if (jumped.open || jumped.top === null || jumped.top + 1 < Math.max(0, jumped.barBottom) || !jumped.focus) {
       problems.push(`contents link: ${JSON.stringify(jumped)}`);
-    }
-    if (jumped.top !== null) {
-      await page.waitForFunction(() => document.activeElement.id === decodeURIComponent(location.hash.slice(1)));
     }
     await page.evaluate(() => history.replaceState(null, '', location.pathname));
   }
@@ -524,7 +401,7 @@ async function readerChecks(page, dom) {
     await scrollTo(900);
     const back = await barAt(true);
     await scrollTo(1300);
-    await page.focus('[data-theme-toggle]');
+    await page.focus('[data-settings-open]');
     await frames(page);
     const focused = await barAt(true);
     await page.evaluate(() => document.activeElement.blur());
@@ -632,7 +509,9 @@ async function verifyDocument(browser, doc, config, shotsDir) {
           if (m.offscreenChoices) fail(`${at}: ${m.offscreenChoices} options exceed their question width`);
           if (m.unmarked) fail(`${at}: ${m.unmarked} overflowing block(s) cannot be panned from the keyboard`);
           if (width >= 768 && scale === 100 && m.mathOverflow) fail(`${at}: ${m.mathOverflow} equation(s) need sideways scrolling`);
+          if (m.sheetOverflow > 0.5) fail(`${at}: the reading sheet extends past the viewport by ${m.sheetOverflow.toFixed(1)}px`);
           if (m.minLabel < 10.9) fail(`${at}: figure labels render at ${m.minLabel.toFixed(1)}px`);
+          if (m.inspectors) stats.inspect = (stats.inspect || 0) + 1;
           if (m.smallestMath < 0.85) fail(`${at}: an equation was set at ${(m.smallestMath * 100).toFixed(0)}% of the body text`);
           if (theme === 'light') {
             stats.mathOverflow[`${width}@${scale}`] = m.mathOverflow;
@@ -655,7 +534,7 @@ async function verifyDocument(browser, doc, config, shotsDir) {
     // Default browser font sizing changes rem-based chrome independently of the reading control.
     await page.setViewportSize({ width: 320, height: 568 });
     const fontPreference = await page.addStyleTag({ content: 'html{font-size:200%}' });
-    const enlarged = await layoutMetrics(page, 'light', 135);
+    const enlarged = await layoutMetrics(page, 'light', 150);
     if (enlarged.pageOverflow > 0 || enlarged.barOverflow > 0 || enlarged.barButtonsOffscreen) {
       fail(`320px with 200% default font: overflow (page ${enlarged.pageOverflow}, toolbar ${enlarged.barOverflow}, offscreen buttons ${enlarged.barButtonsOffscreen})`);
     }
@@ -680,34 +559,95 @@ async function verifyDocument(browser, doc, config, shotsDir) {
     }
     await page.setViewportSize({ width: 1280, height: 860 });
 
-    // Theme and text size persist across a reload, and are applied before first paint.
-    const base = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.page')).fontSize));
-    await page.click('[data-theme-toggle]');
+    // Theme and text size, set from the reading settings, persist across a reload and apply
+    // before first paint.
+    const sheetSize = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.sheet')).fontSize));
+    const base = await sheetSize();
+    await page.click('[data-settings-open]');
+    const settingsBox = await page.evaluate(() => {
+      const r = document.getElementById('reading-settings').getBoundingClientRect();
+      return document.getElementById('reading-settings').matches(':popover-open') && r.left >= 0 && r.right <= innerWidth + 0.5;
+    });
+    if (!settingsBox) fail('reading settings did not open inside the viewport');
+    await page.click('[data-theme-choice][value="dark"]', { force: true });
     await page.click('[data-scale="up"]');
     await page.click('[data-scale="up"]');
     const scaled = await page.evaluate(() => ({
-      readout: document.querySelector('[data-scale-readout]').textContent,
-      text: parseFloat(getComputedStyle(document.querySelector('.page')).fontSize),
-      bar: parseFloat(getComputedStyle(document.querySelector('.bar-collection')).fontSize),
-    }));
-    if (scaled.readout !== '110%' || Math.abs(scaled.text / base - 1.1) > 0.01 || scaled.bar !== 14) {
-      fail(`text size control: ${JSON.stringify({ base, ...scaled })}`);
-    }
-    await page.reload();
-    const kept = await page.evaluate(() => ({
       theme: document.documentElement.getAttribute('data-theme'),
       readout: document.querySelector('[data-scale-readout]').textContent,
-      pressed: document.querySelector('[data-theme-toggle]').getAttribute('aria-pressed'),
+      bar: parseFloat(getComputedStyle(document.querySelector('.bar-id')).fontSize),
     }));
-    if (kept.theme !== 'dark' || kept.readout !== '110%' || kept.pressed !== 'true') fail(`settings not kept after reload: ${JSON.stringify(kept)}`);
+    const grown = (await sheetSize()) / base;
+    if (scaled.theme !== 'dark' || scaled.readout !== '120%' || Math.abs(grown - 1.2) > 0.01 || scaled.bar !== 14) {
+      fail(`reading settings: ${JSON.stringify({ base, grown, ...scaled })}`);
+    }
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await page.evaluate(() => document.fonts.ready);
+    const kept = await page.evaluate(() => ({
+      theme: document.documentElement.getAttribute('data-theme'),
+      pref: document.documentElement.getAttribute('data-theme-pref'),
+      readout: document.querySelector('[data-scale-readout]').textContent,
+      checked: document.querySelector('[data-theme-choice]:checked')?.value,
+    }));
+    if (kept.theme !== 'dark' || kept.pref !== 'dark' || kept.readout !== '120%' || kept.checked !== 'dark') fail(`settings not kept after reload: ${JSON.stringify(kept)}`);
+    await page.click('[data-settings-open]');
     await page.click('[data-scale="reset"]');
-    await page.click('[data-theme-toggle]');
+    await page.click('[data-theme-choice][value="auto"]', { force: true });
+    await page.keyboard.press('Escape');
+    const auto = await page.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), pref: document.documentElement.getAttribute('data-theme-pref') }));
+    if (auto.pref !== 'auto' || auto.theme !== 'light') fail(`auto theme does not follow the light system setting: ${JSON.stringify(auto)}`);
 
     // Figure viewer: opens from the keyboard, zooms, pans, fits, closes and returns focus.
     if (dom.figures + dom.diagrams) {
       const problems = await viewerCheck(page);
       problems.forEach((p) => fail(`figure viewer: ${p}`));
     }
+
+    // Equations that still pan open in the viewer, zoom as text, and return focus on close.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await frames(page);
+    if (await page.locator('.math-inspect:not([hidden])').count()) {
+      const button = page.locator('.math-inspect:not([hidden])').first();
+      await button.scrollIntoViewIfNeeded();
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await frames(page);
+      const before = await page.evaluate(() => ({
+        open: document.querySelector('.viewer').open,
+        kind: document.querySelector('.viewer-canvas').getAttribute('data-kind'),
+        size: parseFloat(document.querySelector('.viewer-canvas').style.fontSize),
+        katex: !!document.querySelector('.viewer-canvas .katex'),
+        // The equation sits inside its plate, opens at the start of its lines, and is either
+        // shown whole or at no less than its size in the text.
+        whole: (() => {
+          const canvas = document.querySelector('.viewer-canvas').getBoundingClientRect();
+          const tex = document.querySelector('.viewer-canvas .katex').getBoundingClientRect();
+          const stage = document.querySelector('.viewer-stage').getBoundingClientRect();
+          const inside = tex.left >= canvas.left - 1 && tex.right <= canvas.right + 1;
+          const fits = canvas.left >= stage.left - 1 && canvas.right <= stage.right + 1;
+          const textSize = parseFloat(getComputedStyle(document.querySelector('.math-inspect').previousElementSibling.querySelector('.katex')).fontSize);
+          const readable = parseFloat(getComputedStyle(document.querySelector('.viewer-canvas .katex')).fontSize) >= textSize * 0.95;
+          return inside && canvas.left >= stage.left - 1 && (fits || readable);
+        })(),
+      }));
+      await page.keyboard.press('+');
+      const grown = await page.evaluate(() => parseFloat(document.querySelector('.viewer-canvas').style.fontSize));
+      await page.keyboard.press('Escape');
+      await frames(page);
+      const back = await page.evaluate(() => !document.querySelector('.viewer').open && document.activeElement.classList.contains('math-inspect'));
+      if (!before.open || before.kind !== 'math' || !before.katex || !before.whole || !(grown > before.size) || !back) {
+        fail(`equation inspector: ${JSON.stringify({ ...before, grown, back })}`);
+      }
+    }
+
+    // Landscape phones and tablets.
+    for (const [width, height] of [[667, 375], [844, 390], [1024, 768], [1366, 1024]]) {
+      await page.setViewportSize({ width, height });
+      const m = await layoutMetrics(page, 'dark', 100);
+      if (m.pageOverflow > 0 || m.barOverflow > 0 || m.barButtonsOffscreen) fail(`${width}x${height}: overflow (page ${m.pageOverflow}, toolbar ${m.barOverflow})`);
+    }
+    await page.setViewportSize({ width: 1280, height: 860 });
 
     (await readerChecks(page, dom)).forEach(fail);
 
@@ -732,10 +672,10 @@ async function verifyDocument(browser, doc, config, shotsDir) {
   }
 }
 
-async function main() {
-  const opts = parseArgs(process.argv.slice(2), { switches: ['pilot'], values: ['config', 'library', 'out', 'collection', 'file', 'screenshots', 'engine', 'jobs'] });
-  const config = loadConfig(opts);
-  const docs = selectDocuments(discoverDocuments(config, opts.out), config, opts);
+export async function verify(config, opts = {}) {
+  const manifest = readManifest(config);
+  const all = discoverDocuments(config, config.stage);
+  const docs = selectDocuments(all, config, opts);
   if (docs.length === 0) throw new Error('No matching documents.');
   if (opts.screenshots) fs.mkdirSync(opts.screenshots, { recursive: true });
   ENGINE = opts.engine || 'chromium';
@@ -747,14 +687,26 @@ async function main() {
   const smallestLabel = {};
   let failed = 0;
   let next = 0;
+  let version = '';
+  console.log(`Stage: ${config.stage} (digest ${manifest.digest.slice(0, 16)})`);
   await Promise.all(Array.from({ length: Math.min(jobs, docs.length) }, async (_, worker) => {
     // Separate windows keep a worker's navigation from stealing focus from another worker's dialog.
-    const browser = await ENGINES[ENGINE].launch();
-    if (worker === 0) console.log(`Engine: ${ENGINE} ${browser.version()}`);
+    let browser = await ENGINES[ENGINE].launch();
+    version = browser.version();
+    if (worker === 0) console.log(`Engine: ${ENGINE} ${version}`);
+    const check = (doc) => verifyDocument(browser, doc, config, opts.screenshots).catch((err) => ({ failures: [`check crashed: ${err.message.split('\n')[0]}`] }));
     try {
       while (next < docs.length) {
         const doc = docs[next++];
-        const r = await verifyDocument(browser, doc, config, opts.screenshots).catch((err) => ({ failures: [`check crashed: ${err.message}`] }));
+        let r = await check(doc);
+        if (!browser.isConnected()) {
+          // The browser process itself exited (a crash in the engine, not a failed check):
+          // start a new one and check the document once more. A second crash is a failure.
+          console.log(`note ${ENGINE} exited while checking ${doc.outRel}; retrying in a new browser`);
+          browser = await ENGINES[ENGINE].launch();
+          r = await check(doc);
+          if (!browser.isConnected()) browser = await ENGINES[ENGINE].launch();
+        }
         for (const [k, v] of Object.entries(r.stats?.mathOverflow || {})) panning[k] = (panning[k] || 0) + v;
         for (const [k, v] of Object.entries(r.stats?.minLabel || {})) smallestLabel[k] = Math.min(smallestLabel[k] ?? Infinity, v);
         if (r.failures.length) {
@@ -769,17 +721,26 @@ async function main() {
       await browser.close();
     }
   }));
-  console.log(`\n${docs.length - failed}/${docs.length} documents passed` +
+  console.log(`\n${docs.length - failed}/${docs.length} documents passed in ${ENGINE}` +
     ` (code blocks ${totals.code}, math ${totals.math}, figures ${totals.figures}, ${(totals.bytes / 1048576).toFixed(1)} MB)`);
   const row = (label, data, fmt) =>
-    `${label.padEnd(26)}${WIDTHS.map((w) => SCALES.map((sc) => fmt(data[`${w}@${sc}`])).join('/').padStart(14)).join('')}`;
-  console.log(`\n${'width (85/100/135%)'.padEnd(26)}${WIDTHS.map((w) => `${w}px`.padStart(14)).join('')}`);
+    `${label.padEnd(26)}${WIDTHS.map((w) => SCALES.map((sc) => fmt(data[`${w}@${sc}`])).join('/').padStart(12)).join('')}`;
+  console.log(`\n${`width (${SCALES.join('/')}%)`.padEnd(26)}${WIDTHS.map((w) => `${w}px`.padStart(12)).join('')}`);
   console.log(row('equations that pan', panning, (v) => String(v ?? 0)));
   console.log(row('smallest figure label px', smallestLabel, (v) => (v === undefined ? '-' : v.toFixed(0))));
-  if (failed) process.exit(1);
-}
 
-main().catch((err) => {
-  console.error(`\nVerification error: ${err.stack || err.message}`);
-  process.exit(1);
-});
+  const full = docs.length === all.length;
+  if (failed) {
+    process.exitCode = 1;
+    return false;
+  }
+  if (full && manifest.complete) {
+    // The stage may not change while it is being checked.
+    if (readManifest(config).digest !== manifest.digest) throw new Error('The stage changed during verification');
+    writeStamp(config, manifest, { engine: ENGINE, version, documents: docs.length });
+    console.log(`\nRecorded ${ENGINE} verification for build ${manifest.digest.slice(0, 16)}.`);
+  } else {
+    console.log('\nPartial verification: no publication stamp recorded.');
+  }
+  return true;
+}

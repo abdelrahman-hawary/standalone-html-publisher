@@ -1,0 +1,197 @@
+/* Prose. Running text is Source Serif 4, whose texture sits well beside KaTeX's serif math.
+   Headings below h2, labels and the interface use Inter. Blocks carry space below them only;
+   headings add the space that marks a new section and bind to what follows. */
+
+.doc {
+  font-family: var(--serif);
+  font-optical-sizing: auto;
+  font-feature-settings: normal;
+  font-variant-numeric: oldstyle-nums proportional-nums;
+  hyphens: manual;
+  text-wrap: pretty;
+}
+
+.doc table,
+.doc .qnum,
+.doc .hnum {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.doc p,
+.doc ul,
+.doc ol,
+.doc blockquote {
+  margin: 0 0 0.95em;
+}
+
+.doc h2 {
+  position: relative;
+  margin: 2.4em 0 0.75em;
+  font: 600 1.6em/1.18 var(--serif);
+  font-optical-sizing: auto;
+  font-variant-numeric: lining-nums;
+  letter-spacing: -0.014em;
+  color: var(--heading);
+  text-wrap: balance;
+}
+
+/* A hairline opens each section after the first, fading out toward the right. */
+.doc > h2:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  inset: -1.05em 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, var(--rule-strong), transparent 80%);
+}
+
+.doc h3 {
+  margin: 1.8em 0 0.55em;
+  font: 600 1.1em/1.4 var(--sans);
+  font-feature-settings: 'cv11', 'ss03';
+  letter-spacing: -0.006em;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.doc h4 {
+  margin: 1.35em 0 0.45em;
+  font: 600 0.96em/1.45 var(--sans);
+  font-feature-settings: 'cv11', 'ss03';
+  color: var(--ink2);
+}
+
+.doc > h2:first-child,
+.doc h2 + h3,
+.doc h3 + h4 {
+  margin-top: 0;
+}
+
+.hnum,
+.qnum {
+  color: var(--accent);
+}
+
+.hnum {
+  font-weight: 500;
+}
+
+.doc ul,
+.doc ol {
+  padding-inline-start: 1.35em;
+}
+
+.doc li {
+  margin-bottom: 0.35em;
+  padding-inline-start: 0.2em;
+}
+
+.doc li::marker {
+  color: var(--accent);
+}
+
+.doc ol > li::marker {
+  font: 600 0.9em var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.doc li > ul,
+.doc li > ol {
+  margin: 0.35em 0 0;
+}
+
+.doc li > p {
+  margin-bottom: 0.35em;
+}
+
+.doc strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* A bold-only paragraph introduces what follows: more space above than below. */
+.doc p.lead {
+  margin-top: 0.9em;
+  margin-bottom: 0.45em;
+}
+
+.doc em {
+  font-style: italic;
+}
+
+.doc a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  text-decoration-color: color-mix(in oklab, var(--accent) 45%, transparent);
+}
+
+.doc a:hover {
+  text-decoration-color: currentColor;
+}
+
+.doc hr {
+  height: 1px;
+  margin: 2em 0 2.6em;
+  border: 0;
+  background: linear-gradient(90deg, transparent, var(--rule-strong), transparent);
+}
+
+.doc :not(pre) > code {
+  padding: 0.1em 0.3em;
+  border-radius: 0.3em;
+  background: var(--surface2);
+  font: 400 0.84em/1 var(--mono);
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Quotations and notes: a tinted panel with a full hairline edge. */
+.doc blockquote {
+  padding: 0.85em 1.15em;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.doc blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* Arabic runs and blocks: Vazirmatn at a size that matches the serif's x-height, looser leading. */
+.doc [lang='ar'] {
+  font-family: 'Vazirmatn', var(--serif);
+}
+
+.doc :is(p, h2, h3, h4, li)[lang='ar'] {
+  line-height: 1.85;
+}
+
+bdi[lang='ar'] {
+  font-size: 0.96em;
+}
+
+@container page (max-width: 30em) {
+  .doc {
+    line-height: 1.62;
+  }
+
+  .doc h2 {
+    font-size: 1.45em;
+    margin-top: 2.1em;
+  }
+}
+
+@container page (max-width: 18em) {
+  .doc h2 {
+    font-size: 1.3em;
+    text-wrap: pretty;
+  }
+
+  .doc ul,
+  .doc ol {
+    padding-inline-start: min(1.3em, 7vw);
+  }
+}
