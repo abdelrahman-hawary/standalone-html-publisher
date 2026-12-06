@@ -573,9 +573,14 @@
   var lastY = window.scrollY;
 
   function currentSection() {
-    var line = (bar ? bar.getBoundingClientRect().bottom : 64) + 24;
+    // A heading is current once it reaches the reading line: just below the bar, and no lower than
+    // where a contents link places it (the root scroll padding), so a jump names the section it opened.
+    var line = Math.max((bar ? bar.getBoundingClientRect().bottom : 64) + 24,
+      (parseFloat(getComputedStyle(root).scrollPaddingTop) || 0) + 8);
     var found = null;
     for (var i = 0; i < sections.length; i++) {
+      // A heading that is not rendered (in a closed dialog, for example) never names the section.
+      if (!sections[i].getClientRects().length) continue;
       if (sections[i].getBoundingClientRect().top <= line) found = sections[i];
       else break;
     }

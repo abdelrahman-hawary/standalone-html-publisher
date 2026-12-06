@@ -366,14 +366,24 @@ async function readerChecks(page, dom) {
     await page.click('[data-contents]');
     await page.click('#contents li:last-child a');
     await frames(page);
+    // WebKit can deliver the scroll event a few frames late; give the running title time to follow.
+    await page.waitForFunction(() => {
+      const h = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      return !h || document.querySelector('[data-bar-title]').textContent.trim() === (h.getAttribute('data-section-title') || h.textContent).trim();
+    }, null, { timeout: 1500 }).catch(() => {});
     const jumped = await page.evaluate(() => {
       const id = decodeURIComponent(location.hash.slice(1));
       const h = document.getElementById(id);
       const bar = document.querySelector('.bar').getBoundingClientRect();
       const r = h && h.getBoundingClientRect();
-      return { open: document.getElementById('contents').matches(':popover-open'), top: r ? Math.round(r.top) : null, barBottom: Math.round(bar.bottom), focus: document.activeElement === h };
+      const line = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + 8;
+      return {
+        open: document.getElementById('contents').matches(':popover-open'), top: r ? Math.round(r.top) : null, barBottom: Math.round(bar.bottom), focus: document.activeElement === h,
+        // A heading the jump brought to the reading line names the section in the bar.
+        named: !h || r.top > line || document.querySelector('[data-bar-title]').textContent.trim() === (h.getAttribute('data-section-title') || h.textContent).trim(),
+      };
     });
-    if (jumped.open || jumped.top === null || jumped.top + 1 < Math.max(0, jumped.barBottom) || !jumped.focus) {
+    if (jumped.open || jumped.top === null || jumped.top + 1 < Math.max(0, jumped.barBottom) || !jumped.focus || !jumped.named) {
       problems.push(`contents link: ${JSON.stringify(jumped)}`);
     }
     await page.evaluate(() => history.replaceState(null, '', location.pathname));

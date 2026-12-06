@@ -26,16 +26,38 @@ const indentStyle = (line) => {
 };
 const columnsOf = (line) => [...line].reduce((n, char) => n + (char === '\t' ? 4 - n % 4 : 1), 0);
 
+// A syntax template such as `SELECT [ALL | DISTINCT]` marks optional clauses with brackets, which the
+// SQL grammar reads as a quoted identifier and leaves uncoloured. A template is tokenized with its
+// brackets read as spaces, so the clauses inside are coloured as SQL; each bracket is then restored
+// as an uncoloured token, and the listing keeps every original character.
+const SQL_TEMPLATE = /\[(?:[^\]\n]*\||\s*[A-Z]{2,}\b)/;
+const templateMask = (code, lang) => lang === 'sql' && SQL_TEMPLATE.test(code) ? code.replace(/[[\]]/g, ' ') : code;
+function restoreBrackets(token, code) {
+  const text = code.slice(token.offset, token.offset + token.content.length);
+  const pieces = [];
+  let start = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (i < text.length && text[i] !== '[' && text[i] !== ']') continue;
+    if (i > start) pieces.push({ ...token, content: text.slice(start, i), offset: token.offset + start });
+    if (i < text.length) pieces.push({ content: text[i], offset: token.offset + i });
+    start = i + 1;
+  }
+  return pieces;
+}
+
 /** Returns listing(code, lang, surface) → HTML for one fenced block. */
 export async function createCodeRenderer() {
   const highlighter = await createHighlighter({ themes: Object.values(THEMES), langs: [...HIGHLIGHTED] });
   return function listing(code, lang, surface) {
     const lines = code.split('\n');
+    const tokenized = templateMask(code, lang);
     const body = HIGHLIGHTED.has(lang)
       ? readableTokens(
-          highlighter.codeToHtml(code, {
+          highlighter.codeToHtml(tokenized, {
             lang, themes: THEMES, defaultColor: false,
-            transformers: [{ line(node, number) {
+            transformers: [{ tokens(rows) {
+              if (tokenized !== code) return rows.map((row) => row.flatMap((token) => restoreBrackets(token, code)));
+            }, line(node, number) {
               const indent = indentStyle(lines[number - 1]);
               if (indent) node.properties.style = indent;
             } }],
@@ -52,7 +74,7 @@ export async function createCodeRenderer() {
     const columns = Math.max(20, ...lines.map(columnsOf));
     return [
       `<div class="code" data-lang="${escapeHtml(lang || 'text')}" style="--code-ch:${columns}" translate="no">`,
-      `<div class="code-bar">${language}`,
+      `<div class="code-bar${label ? '' : ' bare'}">${language}`,
       `<button type="button" class="copy" data-copy aria-label="Copy code">${COPY_ICON}<span data-copy-label>Copy</span></button></div>`,
       `<div class="code-body">${body}</div></div>\n`,
     ].join('');

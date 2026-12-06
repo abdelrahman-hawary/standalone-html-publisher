@@ -98,9 +98,6 @@ export function sheetWidth({ layout, hasMath }) {
   return Math.ceil(Math.max(...needs) * 2) / 2;
 }
 
-const words = (html) => html.replace(/<span class="katex-mathml">[\s\S]*?<\/span>/g, ' ').replace(/<svg\b[\s\S]*?<\/svg>/g, ' ')
-  .replace(/<[^>]+>/g, ' ').match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
-
 export function renderPage({ collection, config, heading, page, fontCss, notices, theme, generator }) {
   const { html: body, contents, hasMath, hasFigures, hasAnswers } = page;
   const { author, attribution, language, settingsKey } = config;
@@ -111,12 +108,6 @@ export function renderPage({ collection, config, heading, page, fontCss, notices
   const subtitle = heading.subtitle ? `<span class="title-sub">${esc(heading.subtitle)}</span>` : '';
   const label = heading.label ? `<span class="title-label">${esc(heading.label)}</span>` : '';
   const pageTitle = `${heading.label ? heading.label + ': ' : ''}${heading.title} – ${collection.code} ${collection.title}`;
-  const minutes = Math.max(1, Math.round(words(body) / 200));
-  const meta = [
-    `<span class="meta-collection"><span class="meta-code" translate="no">${esc(collection.code)}</span> ${esc(collection.title)}</span>`,
-    contents.length > 1 ? `<span>${contents.length} sections</span>` : '',
-    `<span>About ${minutes} min read</span>`,
-  ].filter(Boolean).join(' ');
   const toc = contentsPopover(contents);
   const classes = hasAnswers ? 'has-answers' : '';
   const tools = [
@@ -155,8 +146,8 @@ ${hasMath ? MATH_READY : ''}
 </header>
 <article class="sheet" id="top">
 <header class="doc-head">
+<p class="doc-course"><span class="doc-code" translate="no">${esc(collection.code)}</span> <span>${esc(collection.title)}</span></p>
 <h1 class="title">${label ? label + ' ' : ''}<span class="title-text">${esc(heading.title)}</span>${subtitle ? ' ' + subtitle : ''}</h1>
-<p class="doc-meta">${meta}</p>
 </header>
 <main class="doc" id="content" tabindex="-1">
 ${body}

@@ -11,6 +11,8 @@ import { mix } from './theme.mjs';
 const ANSWER_LABEL = /^(Answer|Solution)s?(?:\s*(?:\([^)]*\)|[—–-]\s+.+))?:?$/i;
 const CORRECT_MARK = /\s*✓\s*$/;
 const LETTER_ANSWER = /^[A-H]\.$/;
+// A quantity and its unit ("8.5 A", "4.7 kΩ", "45 min") stay on one line; the space is kept.
+const QUANTITY = /(?<![\p{L}\p{N}_.,])\d(?:[\d.,]*\d)? (?:[kMGmµμnp]?(?:V|A|Ω|W|Hz|F|H|J|C|s)|°C|K|kg|g|cm|mm|km|m|dB|[kKMGT]B|bits?|bytes?|h|min|EGP)(?![\p{L}\p{N}_])/gu;
 
 const plainText = (inline) => (inline?.children || []).map((c) => c.type === 'softbreak' ? ' ' : c.content || '').join('');
 const hasArabic = (text) => /\p{Script=Arabic}/u.test(text);
@@ -293,6 +295,7 @@ export async function createRenderer({ figures, mathBreaks = { display: [], inli
   installMath(md, mathBreaks);
   md.core.ruler.after('inline', 'enrich', enrich);
   md.renderer.rules.text = (tokens, index) => escapeHtml(tokens[index].content)
+    .replace(QUANTITY, (quantity) => `<span class="qty">${quantity}</span>`)
     .replace(/\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*(?:[ \u00a0]+\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*)*/gu,
       (run) => `<bdi lang="ar" dir="rtl">${run}</bdi>`);
 

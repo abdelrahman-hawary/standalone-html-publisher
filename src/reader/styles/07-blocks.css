@@ -145,6 +145,17 @@
   -webkit-user-select: none;
 }
 
+/* Without a language label the bar holds only Copy: no header rule, the listing starts beside it. */
+.code-bar.bare {
+  min-height: 0;
+  padding: 0.3rem 0.3rem 0;
+  border-bottom: 0;
+}
+
+.code-bar.bare + .code-body pre {
+  padding-top: 0.15em;
+}
+
 .code-lang {
   font: 600 0.7em/1 var(--sans);
   letter-spacing: 0.04em;

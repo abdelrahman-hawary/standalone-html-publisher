@@ -2,7 +2,7 @@
 
 Turn Markdown study material into self-contained HTML. Each document opens directly from disk, works offline, and carries its own fonts, equations, highlighted code, diagrams, and reading controls. Nothing is published until the staged files pass verification in a real browser.
 
-[Download the field reference](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/download/v2026.12.1/field-reference.html) · [Download the measurement exercises](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/download/v2026.12.1/measurement-exercises.html) · [Build the examples](#quick-start)
+[Download the field reference](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/download/v2026.12.2/field-reference.html) · [Download the measurement exercises](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/download/v2026.12.2/measurement-exercises.html) · [Build the examples](#quick-start)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/field-reference-dark.png">
@@ -53,5 +53,5 @@ The two documents are ready to open in `examples/output/`. The example configura
 
 - [Publishing guide](docs/publishing.md): configuration, authoring conventions, the build, verify and publish commands, and how the code is organized.
 - [Reader design system](docs/design-system.md): layers, themes, type, spacing, and components.
-- [Version 2026.12.1 · Build 2](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/tag/v2026.12.1): release notes and downloads.
+- [Version 2026.12.2 · Build 3](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/tag/v2026.12.2): release notes and downloads.
 - The publisher and example content use the [MIT License](LICENSE). See [font provenance and notices](fonts/README.md) for the fonts embedded in the output.

@@ -177,3 +177,45 @@ test('the reading sheet widens only for content that needs it', async () => {
   assert.equal(sheetWidth({ layout: { ...none, figure: 200 } }), 64);
   assert.equal(sheetWidth({ layout: none, hasMath: true }), 46);
 });
+
+test('a quantity keeps its unit on the same line without changing the text', async () => {
+  const { html } = await render({
+    srcPath: path.join(sourceRoot, 'input.md'),
+    sourceRoot,
+    markdown: '# Title\n\nA current of 8.5 A through 4.7 kΩ for 45–60 min.\n\n5. A list item, and 10 % 2 stay as written.',
+  });
+  assert.match(html, /<span class="qty">8\.5 A<\/span> through <span class="qty">4\.7 kΩ<\/span> for 45–<span class="qty">60 min<\/span>\./);
+  assert.doesNotMatch(html, /qty">5\. A|qty">10 %/);
+});
+
+test('SQL syntax templates are highlighted and keep their brackets', async () => {
+  const code = 'SELECT [ALL | DISTINCT] *\nFROM t\n[WHERE condition];';
+  const { html } = await render({
+    srcPath: path.join(sourceRoot, 'input.md'),
+    sourceRoot,
+    markdown: '# Title\n\n```sql\n' + code + '\n```\n\n```text\nplain\n```',
+    codeSurface: collectionTheme(collection).codeSurface,
+  });
+  const listing = html.match(/<pre class="shiki[\s\S]*?<\/pre>/)[0];
+  assert.equal(listing.replace(/<[^>]+>/g, '').replace(/&#x27;|&#39;/g, "'"), code);
+  const keyword = (word) => new RegExp(`<span style="[^"]*">${word}</span>`);
+  assert.match(listing, keyword('WHERE'));
+  assert.match(listing, keyword('DISTINCT'));
+  assert.match(listing, keyword('ALL'));
+  assert.match(listing, /<span>\[<\/span>/);
+  assert.match(html, /<div class="code-bar bare"><button[^>]*data-copy/);
+  assert.match(html, /<div class="code-bar"><span class="code-lang">SQL<\/span>/);
+});
+
+test('the document header names the course and the title, without counts or reading time', async () => {
+  const markdown = '# Example\n\n## One\n\nText.\n\n## Two\n\nMore text.';
+  const html = page({
+    collection, config: templateConfig, heading: { title: 'Example', label: 'Lecture 01' },
+    theme: collectionTheme(collection),
+    page: await render({ markdown, srcPath: path.join(sourceRoot, 'input.md'), sourceRoot }),
+  });
+  const head = html.match(/<header class="doc-head">([\s\S]*?)<\/header>/)[1];
+  assert.match(head, /<p class="doc-course"><span class="doc-code" translate="no">TEST<\/span> <span>Test collection<\/span><\/p>\s*<h1 class="title">/);
+  assert.doesNotMatch(head, /min read|sections/);
+  assert.match(html, /<span class="pop-meta">2 sections<\/span>/);
+});

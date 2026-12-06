@@ -63,8 +63,8 @@
 }
 
 .bar-code {
-  /* At 400% zoom on a phone the code itself gives way before any control does. */
-  flex: 0 1 auto;
+  /* The running title gives way first; the code stays whole. */
+  flex: none;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -183,6 +183,11 @@ html:not([data-reader]) .bar-tools {
 @media (max-width: 22rem) {
   .bar-title {
     display: none;
+  }
+
+  /* At 400% zoom on a phone the code itself gives way before any control does. */
+  .bar-code {
+    flex: 0 1 auto;
   }
 
   .bar-glass {

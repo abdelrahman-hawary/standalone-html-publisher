@@ -195,3 +195,11 @@ bdi[lang='ar'] {
     padding-inline-start: min(1.3em, 7vw);
   }
 }
+
+/* A quantity keeps its number and unit on one line, except on a sheet so narrow (very large text
+   on a phone) that the pair itself could overflow it. */
+@container page (min-width: 16em) {
+  .qty {
+    white-space: nowrap;
+  }
+}

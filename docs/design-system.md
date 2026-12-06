@@ -38,7 +38,7 @@ Theme preference is **Auto** (follow the system), **Light**, or **Dark**. It is 
 | Symbols | Noto Sans Math | Fallback for symbols the text faces lack. |
 | Equations | KaTeX fonts | Set at 1.07 of the surrounding text. |
 
-Every face is subset to the characters its document uses and embedded as WOFF2.
+Every face is subset to the characters its document uses and embedded as WOFF2. A number and its unit (`8.5 A`, `4.7 kΩ`, `45 min`) stay on one line unless the sheet is narrower than 16 units; the original space is kept.
 
 The reading unit `--u` is `clamp(1.0625rem, 0.96rem + 0.29vw, 1.375rem)`, about 17 px on a phone and 22 px on a large monitor, times the reader's text size (80% to 150%). Prose keeps a measure of 34 units (about 70 characters). Section numbers and question numbers hang 3.25 units into the margin once the sheet has room, so headings and text share one left edge.
 
@@ -54,11 +54,12 @@ The sheet is a container sized in text units. The build measures what each docum
 
 ## Components
 
+- **Title block**: the course code and name on one quiet line, then the title, any subtitle, and the document's place in its series as a small tag, closed by a hairline. It carries no generated counts or reading estimates.
 - **Toolbar**: collection code and running section title, then Contents, Hide answers (only in documents with answers), and Reading settings. It slides away while reading downward and returns on the way back up or on focus. A hairline shows reading progress.
-- **Contents**: a popover below the toolbar with hanging section numbers. The current section is marked with an accent bar.
+- **Contents**: a popover below the toolbar with the number of sections and hanging section numbers. The current section is marked with an accent bar. A link places its heading just below the toolbar, and the toolbar names that section.
 - **Reading settings**: a segmented Auto/Light/Dark control and a text-size stepper.
 - **Equations**: display maths breaks only after a top-level relation or operator, never inside brackets. An equation slightly too wide is set up to 12% smaller; beyond that it pans and offers **Inspect equation**, which opens it as zoomable text in the viewer, at reading size from the start of its lines.
-- **Code**: a well with a language label and a Copy control that copies the listing exactly. Long lines scroll inside the block.
+- **Code**: a well with a language label and a Copy control that copies the listing exactly. A listing without a language keeps only the Copy control, tucked into its top corner. Highlighting colours SQL syntax templates such as `SELECT [ALL | DISTINCT]` by their keywords and leaves the brackets as written. Long lines scroll inside the block, and wrap with a hanging indent on narrow sheets.
 - **Figures**: a white plate (dimmed slightly at night) with a numbered caption and **Expand figure**. The viewer zooms by wheel, pinch, buttons, or `+` and `-`, pans by drag or arrow keys, fits with `0`, and closes with Escape, returning focus to the control that opened it.
 - **Questions**: questions hang their number like headings. Choices are lettered chips in equal columns sized by the longest option, wrapping to as many columns as fit. Answers and solutions are tinted panels that a reader can hide to test themselves.
 
