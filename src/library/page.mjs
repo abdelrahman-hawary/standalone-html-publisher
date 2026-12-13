@@ -75,7 +75,7 @@ ${asset('library.css')}
   </aside>
   <section id="shelf" aria-labelledby="heading">
     <div class="summary"><h1 id="heading" dir="auto" tabindex="-1"></h1><span id="count" aria-live="polite"></span></div>
-    <div class="search">${icon('search', 19)}<input type="search" id="query" aria-label="Search documents" placeholder="Search titles and text" autocomplete="off"><kbd>/</kbd></div>
+    <div class="search">${icon('search', 19)}<input type="search" id="query" aria-label="Search documents" placeholder="Search titles and text" autocomplete="off" aria-keyshortcuts="Alt+/"><kbd>Alt+/</kbd></div>
     <div id="results"></div>
     <div id="empty" hidden><p>No matching documents</p><button class="secondary" id="clear">Clear search</button></div>
   </section>

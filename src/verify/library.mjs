@@ -67,6 +67,9 @@ async function checkLibrary(browser, file, docs, expected, isolated, partial) {
   assert.equal(await rows.count(), 0);
   await page.click('#clear');
   const firstTitle = await rows.first().locator('.name').textContent();
+  await rows.first().focus();
+  await page.keyboard.press('Alt+/');
+  assert.equal(await query.evaluate(input => input === document.activeElement), true);
   await query.fill(firstTitle);
   assert.ok(await rows.count());
   await query.fill('');
@@ -84,21 +87,33 @@ async function checkLibrary(browser, file, docs, expected, isolated, partial) {
     const reader = document.querySelector('iframe.visible')?.contentDocument;
     return reader?.querySelector('[data-library]') && reader.defaultView.scrollY === 0;
   });
+  const hide = frame.locator('[data-answers-toggle]');
+  const exercise = await hide.count();
+  if (exercise) await hide.click();
   await library.click();
+  assert.equal(await rows.first().evaluate(row => row === document.activeElement), true);
   if (expected > 1) {
     await rows.nth(1).click();
     await frame.locator('[data-previous]').waitFor();
+    assert.equal(await frame.locator('html').getAttribute('data-answers'), null);
     await fits(page, true);
     await frame.locator('[data-previous]').click();
     await frame.locator('.title-text').filter({ hasText: firstTitle.split(' — ')[0] }).waitFor();
+    if (exercise) assert.equal(await frame.locator('html').getAttribute('data-answers'), 'hidden');
     await library.click();
   }
   await page.click('#resume');
   await library.click();
 
   // A partial course: one valid renamed file, a duplicate and a modified file of the same size.
+  await page.evaluate(() => {
+    document.querySelector('#files').addEventListener('change', () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    }, { once: true });
+  });
   await page.locator('#files').setInputFiles(fs.readdirSync(partial).map(name => path.join(partial, name)));
   await page.waitForFunction(() => !document.querySelector('#catalog').hasAttribute('aria-busy'));
+  assert.equal(await rows.first().isVisible(), true);
   assert.equal(await rows.count(), 1);
   assert.equal(await page.locator('.course,iframe').count(), 0);
   assert.equal(await page.locator('#resume').isVisible(), false);

@@ -1,4 +1,5 @@
 // One self-contained HTML page per document: inline fonts, styles, figures and the reader script.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { escapeHtml as esc, textDirection } from './html.mjs';
@@ -18,7 +19,7 @@ const VIEWER = readerFile('viewer.js');
 const MATH_READY = '@supports (-moz-appearance:none){html:not(:has([data-status])) .katex-mathml{display:none}}';
 
 // Runs before first paint, so a saved theme and text size never flash. Dark is the default.
-const EARLY = `(function(){var d=document.documentElement,k=d.dataset.settings,p,s;try{p=localStorage.getItem(k+'-theme');s=Number(localStorage.getItem(k+'-scale'));if(d.hasAttribute('data-has-answers')&&localStorage.getItem(k+'-answers')==='hidden')d.dataset.answers='hidden'}catch(e){}if(p!=='light'&&p!=='auto')p='dark';d.dataset.themePref=p;d.dataset.theme=p==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;if(s>=80&&s<=150)d.style.setProperty('--scale',String(s/100))})();`;
+const EARLY = `(function(){var d=document.documentElement,k=d.dataset.settings,p,s;try{p=localStorage.getItem(k+'-theme');s=Number(localStorage.getItem(k+'-scale'));if(d.dataset.answerKey&&localStorage.getItem(d.dataset.answerKey)==='hidden')d.dataset.answers='hidden'}catch(e){}if(p!=='light'&&p!=='auto')p='dark';d.dataset.themePref=p;d.dataset.theme=p==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;if(s>=80&&s<=150)d.style.setProperty('--scale',String(s/100))})();`;
 
 // Numbered subsections open under their section; the branch being read opens by itself.
 function contentsList(contents) {
@@ -107,6 +108,9 @@ export function renderPage({ collection, config, heading, page, fontCss, notices
   const subtitle = heading.subtitle ? `<span class="title-sub">${esc(heading.subtitle)}</span>` : '';
   const label = heading.label ? `<span class="title-label">${esc(heading.label)}</span>` : '';
   const pageTitle = `${heading.label ? heading.label + ': ' : ''}${heading.title} – ${collection.code} ${collection.title}`;
+  const answerKey = hasAnswers
+    ? settingsKey + '-answers-' + createHash('sha256').update(JSON.stringify([collection.code, heading, body])).digest('hex')
+    : '';
   const toc = contentsPanel(contents);
   const needsViewer = hasFigures || hasMath;
   const script = `\n${READER}(${needsViewer ? VIEWER : 'null'});\n`;
@@ -120,7 +124,7 @@ export function renderPage({ collection, config, heading, page, fontCss, notices
     : '';
 
   return `<!DOCTYPE html>
-<html lang="${esc(language)}"${direction === 'rtl' ? ' dir="rtl"' : ''} data-settings="${esc(settingsKey)}"${hasAnswers ? ' data-has-answers' : ''}>
+<html lang="${esc(language)}"${direction === 'rtl' ? ' dir="rtl"' : ''} data-settings="${esc(settingsKey)}"${answerKey ? ` data-answer-key="${esc(answerKey)}"` : ''}>
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${contentPolicy([EARLY, script])}">

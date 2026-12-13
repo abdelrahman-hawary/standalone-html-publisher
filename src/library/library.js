@@ -175,6 +175,7 @@
   // Keep only the current document and the one it came from alive. Visibility, rather
   // than unloading a frame, preserves the exact exercise, folds, scroll and answer state.
   function showReader() {
+    if (!active || catalog.hasAttribute('aria-busy')) return;
     if (!catalog.hidden) shelfTop = window.scrollY;
     catalog.hidden = true;
     if (previous) previous.frame.classList.remove('visible');
@@ -200,9 +201,12 @@
     theme(active.frame.contentDocument.documentElement.dataset.theme);
     const results = byId('results');
     results.querySelector('[aria-current]')?.removeAttribute('aria-current');
-    results.querySelector(`[data-key="${active.item.digest}"]`)?.setAttribute('aria-current', 'page');
+    const row = results.querySelector(`[data-key="${active.item.digest}"]`);
+    row?.setAttribute('aria-current', 'page');
     window.scrollTo(0, shelfTop);
-    byId('resume').focus({ preventScroll: true });
+    const current = row?.getClientRects().length ? row : byId('resume');
+    current.focus({ preventScroll: true });
+    current.scrollIntoView({ block: 'nearest' });
   }
 
   async function open(item) {
@@ -268,10 +272,10 @@
   byId('clear').onclick = () => { query.value = ''; render(); query.focus(); };
   query.oninput = render;
   document.addEventListener('keydown', event => {
-    if (catalog.hidden || byId('workspace').hidden || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.key === '/' && event.target !== query) {
+    if (catalog.hidden || catalog.hasAttribute('aria-busy') || byId('workspace').hidden || event.metaKey || event.ctrlKey) return;
+    if (event.altKey && event.key === '/' && event.target !== query) {
       event.preventDefault();
       query.focus();
-    } else if (event.key === 'Escape' && !query.value && active) showReader();
+    } else if (!event.altKey && event.key === 'Escape' && !query.value && active) showReader();
   });
 })();

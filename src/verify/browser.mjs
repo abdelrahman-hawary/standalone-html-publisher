@@ -324,6 +324,9 @@ async function foldCheck(page) {
   };
   await pressFoldAll();
   const folded = await state();
+  const paused = await page.evaluate(() =>
+    !document.querySelector('[data-progress]').getClientRects().length && document.querySelector('[data-percent]').textContent === '—');
+  if (!paused) problems.push('progress still visible for collapsed sections');
   if (folded.shown || folded.expanded || folded.overflow) problems.push(`folding every section: ${JSON.stringify(folded)}`);
   await page.emulateMedia({ media: 'print' });
   await frames(page);
@@ -350,6 +353,7 @@ async function foldCheck(page) {
   }
   await pressFoldAll();
   const restored = await state();
+  if (await page.locator('[data-progress]').getAttribute('hidden') !== null) problems.push('progress did not resume');
   if (restored.shown !== restored.sections || restored.expanded !== restored.sections) problems.push(`opening every section: ${JSON.stringify(restored)}`);
   return problems;
 }

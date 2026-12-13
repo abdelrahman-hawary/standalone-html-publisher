@@ -4,7 +4,7 @@
   var settingsKey = root.dataset.settings;
   var THEME_KEY = settingsKey + '-theme';
   var SCALE_KEY = settingsKey + '-scale';
-  var ANSWERS_KEY = settingsKey + '-answers';
+  var ANSWERS_KEY = root.dataset.answerKey;
   var CONTENTS_KEY = settingsKey + '-contents';
   var SCALES = [80, 90, 100, 110, 120, 135, 150];
 
@@ -358,6 +358,10 @@
   }
 
   function updateFoldAll() {
+    // The collapsed page height cannot measure a position in the full document.
+    var paused = sectionToggles.some(isFolded);
+    progress.hidden = paused;
+    percent.title = paused ? 'Expand all sections to see reading progress' : '';
     var all = sectionToggles.every(isFolded);
     var label = all ? 'Expand all sections' : 'Collapse all sections';
     foldAll.toggleAttribute('data-folded', all);
@@ -573,11 +577,13 @@
     var returnButton = $('[data-return]');
     var origin;
     returnButton.addEventListener('click', function () {
-      unfoldAround(origin.block);
+      if (!origin) return;
+      if (!isShown(origin.block)) unfoldAround(origin.block);
       var block = isShown(origin.block) ? origin.block : origin.block.closest('details') || $('.doc');
       if (!block.hasAttribute('tabindex')) block.tabIndex = -1;
       block.focus({ preventScroll: true });
-      window.scrollBy({ top: block.getBoundingClientRect().top - readingLine(), behavior: 'instant' });
+      var offset = block === origin.block ? origin.fraction * block.getBoundingClientRect().height : 0;
+      window.scrollBy({ top: block.getBoundingClientRect().top + offset - readingLine(), behavior: 'instant' });
       try { history.replaceState(null, '', origin.url); } catch (e) { /* Local viewer. */ }
       returnButton.hidden = true;
       origin = null;
@@ -603,7 +609,9 @@
           return el.getBoundingClientRect().bottom > line && isShown(el);
         });
         if (block) {
-          origin = { block: block, url: location.href };
+          var rect = block.getBoundingClientRect();
+          var distance = line - rect.top;
+          origin = { block: block, url: location.href, fraction: distance / (rect.height || 1) };
           returnButton.hidden = false;
         }
       }
@@ -637,7 +645,7 @@
       }
       lastY = y;
       if (progress) progress.style.setProperty('--progress', ratio.toFixed(4));
-      var label = Math.round(ratio * 100) + '%';
+      var label = progress.hidden ? '—' : Math.round(ratio * 100) + '%';
       if (percent && percent.textContent !== label) percent.textContent = label;
       markHeading(current);
       if (barTitle) {

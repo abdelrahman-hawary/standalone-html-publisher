@@ -133,7 +133,7 @@
   height: 2px;
 }
 
-.bar-progress > span {
+.bar-progress > span:not([hidden]) {
   display: block;
   height: 100%;
   background: var(--accent);
