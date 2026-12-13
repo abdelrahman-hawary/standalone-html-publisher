@@ -74,9 +74,31 @@ npm run publish -- --config FILE      # install the verified stage
 
 **Publish** requires a complete manifest, unchanged staged files, and a stamp from each engine in `publish.engines` for the same digest. It reports collection HTML that has no source and stops, unless `--prune` is given to remove those files. It installs every file by rename, hashes each installed file against the manifest, and checks the final inventory. A failed publication can be retried with the same stage; a new build discards the earlier stamps.
 
-`build` and `verify` also take `--collection CODE`, `--file TEXT`, or `--pilot` for faster iteration; a build rendering only a subset stays incomplete even if older output files remain. Run a full build before final verification. A partial verification never records a stamp. The verifier takes `--screenshots DIR` to save captures at 390 and 1440 pixels.
+`build` and `verify` also take `--collection CODE`, `--file TEXT`, or `--pilot` for faster iteration; a build rendering only a subset stays incomplete even if older output files remain. Run a full build before final verification. A partial verification never records a stamp. Use `--screenshots DIR` with a new or empty folder outside the source and publication directories for captures at 390 and 1440 pixels.
 
-Run `npm test` after installing Chromium and Firefox to check configuration, publication gating, and rendering behavior.
+## Recovery
+
+Keep the configuration, stage and collection private and writable only by trusted users. The checksums detect changed bytes. They cannot authenticate a stage or journal supplied by someone else. Reserve the destination folders for generated pages. Review the stale list before using `--prune`, which includes **all** unmatched HTML there.
+
+On Linux, util-linux `flock` locks open directory handles. Each stage has one writer, including the verifier that updates its stamp. Separate stages can verify the same collection concurrently. A conflicting operation stops immediately. Closing the process releases its locks. Keep the collection and its outputs on one filesystem and pause other editors and sync clients during publication.
+
+1. Publication prepares and hashes the new files and snapshots of replaced files in a private directory under the collection root. Allow space for both versions. It checks the verified stage again before activating a SHA-256 protected journal.
+2. Each replacement uses rename. Pruning moves obsolete pages into the journal. The publisher reads back all installed files and checks the inventory, inputs, library and verification stamps before retiring the journal.
+3. A failure triggers rollback. After a crash, run the command below with the same configuration and collection root. It works without the staging directory. The next publication also checks for unfinished work before installing a new batch.
+
+```sh
+npm run recover -- --config FILE
+```
+
+Recovery skips already restored files. If a backup is damaged or a replaced file has been independently edited, recovery stops and retains the journal. Preserve both versions and resolve the conflict before retrying. A cleanup error after commit leaves the new version installed. Recovery then finishes cleanup. Never delete a pending journal by hand.
+
+Only individual renames are atomic. Readers can see a mixed set during installation or until recovery completes. The guarantee covers process interruption on a cooperating local filesystem. Power loss, disk failure, hostile writers, network filesystems, ACLs, extended attributes, hard-link identity and ownership preservation are outside it. Replacements retain the original Unix permission bits. Newly created empty parent directories may remain after a rollback.
+
+## Release checks
+
+Install browsers with `npx --no-install playwright-core install chromium firefox webkit`. Run `npm test` for configuration, rendering, permissions, source isolation, concurrent commands, injected I/O failures, interrupted rollback and a real SIGKILL in a child process. Run the full commands above for each target collection and use `--all-engines` for the library. Compare independent builds of the same inputs byte for byte. Inspect representative desktop and narrow captures against the previous reader, including both themes, keyboard focus and touch controls. Browser viewports and simulated touch do not establish physical device compatibility.
+
+CI runs on pushes and pull requests with read-only repository permission. It uses the public examples exclusively. Keep private configs, generated files, browser captures and transaction directories out of commits and release archives.
 
 ## Offline library
 
@@ -84,7 +106,7 @@ Use the same configuration and stage for every command. Run `npm run library -- 
 
 1. Open **Library.html** directly in a browser. Choose the semester folder, one course, or individual HTML files. A browser may label local folder selection as an upload. The page has no server and sends no files anywhere.
 2. The library checks selected HTML against the sizes and SHA-256 digests of this build before parsing any document. Missing, modified, unrelated and duplicate copies produce no extra rows. Renaming files or moving the folder preserves recognition. Select the folder again after changes on disk. Newly published editions need their corresponding entry point.
-3. Select a course, search with **/**, or expand a group. Open a document and use **Contents** as usual. Return through **Library**, then use **Resume** or open another result. The back arrow returns to the other open document with its exercise state intact.
+3. Select a course, search with **Alt+/**, or expand a group. Open a document and use **Contents** as usual. Return through **Library**, then use **Resume** or open another result. The back arrow returns to the other open document with its exercise state intact.
 4. Close the library tab to release the session. The next visit requires a new selection. If folder selection is unavailable, use **Select files**. A directly opened lecture always has its own reader and makes no attempt to access other files.
 
 The entry point contains a list of authorized byte hashes, sizes, course colors and the library interface. The browser retains selected, validated bytes in memory for the session and keeps at most two readers mounted at rest. No source paths, extra copies of the lectures or private configuration are published in the entry point. The browser must support local HTML scripts and Web Crypto. A file preview that blocks scripts can still show the body of a standalone lecture.
@@ -99,7 +121,7 @@ Distribute a document as a single `.html` file. It embeds its own styles, script
 
 | Module | Responsibility |
 | --- | --- |
-| `src/cli.mjs`, `src/args.mjs` | The `build`, `verify`, `library` and `publish` commands and their options. |
+| `src/cli.mjs`, `src/args.mjs` | The `build`, `verify`, `library`, `publish` and `recover` commands and their options. |
 | `src/config.mjs` | Reads and validates the configuration; resolves the root, stage, and required engines. |
 | `src/collection.mjs` | Discovers sources, applies filename rules and headings, and lists the expected output. |
 | `src/build.mjs` | Renders the corpus into the stage and writes the manifest. |
@@ -114,11 +136,12 @@ Distribute a document as a single `.html` file. It embeds its own styles, script
 | `src/library/` | Build and validate the separate offline entry point, select verified files and navigate the local collection. |
 | `src/verify/library.mjs` | Check library selection, layout, contrast, reader isolation and navigation in browsers. |
 | `src/stage.mjs` | Manifest, verification stamps and digest checks for staged documents. |
-| `src/output.mjs`, `src/publish.mjs` | File preparation and installation by rename, and publication of verified outputs. |
+| `src/output.mjs`, `src/publish.mjs` | Output path checks, staging writes and publication gates. |
+| `src/workspace.mjs`, `src/transaction.mjs` | Directory locks, verified installation, journal recovery and cleanup. |
 | `src/verify/` | The runner in `index.mjs` compares the source facts from `source.mjs` with DOM and interaction checks from `browser.mjs`. |
 
 The reader design is described in [the design system](design-system.md).
 
 ## Versions
 
-The release version follows `YYYY.MM.N`, with `N` starting at 1 each month. The build number counts official publications across months. The Git tag is `vYYYY.MM.N`, and the release title is `YYYY.MM.N · Build B`.
+The release version follows `YYYY.MM.N`, with `N` starting at 1 each month. Build numbers advance across months and include intervening builds on main. A stable release receives its own tag. The Git tag is `vYYYY.MM.N`, and the release title is `YYYY.MM.N · Build B`.

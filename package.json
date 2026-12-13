@@ -1,8 +1,8 @@
 {
   "name": "standalone-html-publisher",
-  "version": "2026.12.4",
+  "version": "2026.12.5",
   "release": {
-    "build": 5
+    "build": 6
   },
   "private": true,
   "description": "Turn Markdown study material into self-contained offline HTML, verified in Chromium, Firefox and WebKit before publication.",

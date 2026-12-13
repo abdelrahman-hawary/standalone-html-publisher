@@ -11,7 +11,7 @@ Turn Markdown study material into self-contained HTML. Each document opens direc
 
 [Light preview](docs/media/field-reference-light.png) · [Dark preview](docs/media/field-reference-dark.png) · [Example sources](examples/content/)
 
-The previews show version **2026.12.4 · Build 5**. Build the examples from this checkout to try the current reader.
+The previews show **2026.12.5 · Build 6**. [Download the latest stable examples](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/latest). Extract the example archive before opening the library.
 
 ## Two ways to read
 
@@ -33,7 +33,7 @@ For a semester, open **Library.html** and choose its folder or select published 
 
 ## Quick start
 
-Use Git and Node.js 24 or later. The commands below use a POSIX shell. See the [Playwright system requirements](https://playwright.dev/docs/intro#system-requirements).
+Build on Linux with Git, Node.js 24 or later, util-linux `flock` and a local filesystem supporting directory locks and rename. Reading the resulting HTML only requires a current browser. See the [Playwright system requirements](https://playwright.dev/docs/intro#system-requirements).
 
 ```sh
 git clone https://github.com/abdelrahman-hawary/standalone-html-publisher.git &&
@@ -61,11 +61,11 @@ Open `examples/Library.html` and choose `examples/output/`, or open either examp
 
    A complete pass records a stamp for that exact build.
 3. **Library** optionally builds and checks the offline entry point in a browser.
-4. **Publish** installs the stage only when every required engine has stamped the same build. It then rehashes the installed files and reports any stale HTML.
+4. **Publish** installs the stage only when every required engine has stamped the same build. It checks the installed bytes and keeps an undo journal until the checks pass. If interrupted, run `npm run recover -- --config FILE`. [Recovery and storage requirements](docs/publishing.md#recovery).
 
 ## Documentation
 
 - [Publishing guide](docs/publishing.md): configuration, authoring conventions, the build, verify, library and publish commands, and how the code is organized.
 - [Reader design system](docs/design-system.md): surfaces, color roles, type, spacing, and components.
-- [Previous release · 2026.12.2](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/tag/v2026.12.2): release notes and downloads.
+- [Publisher CI](https://github.com/abdelrahman-hawary/standalone-html-publisher/actions/workflows/ci.yml) checks the locked dependency tree, runs `npm test`, rebuilds the public examples twice, exercises the three browser engines and compares the installed bytes.
 - The publisher and example content use the [MIT License](LICENSE). The output also embeds fonts ([provenance and notices](fonts/README.md)) and [Lucide](licenses/Lucide-LICENSE.txt) icons.

@@ -1,0 +1,50 @@
+name: Publisher CI
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: |
+          npm ci --ignore-scripts
+          npm ls --all
+          npm audit --audit-level=high
+      - name: Check JavaScript and whitespace
+        run: |
+          git ls-files -z 'src/*.js' 'src/*.mjs' 'test/*.mjs' | xargs -0 -n1 node --check
+          if git grep -nE '[[:blank:]]+$' -- src test .github; then exit 1; fi
+      - name: Install browsers
+        run: npx --no-install playwright-core install --with-deps chromium firefox webkit
+      - name: Run tests
+        run: npm test
+      - name: Build, verify and install public examples offline
+        env:
+          PUBLISHER_CONFIG: examples/example.config.json
+          PUBLISHER_STAGE: ${{ runner.temp }}/stage
+        run: |
+          npm run build
+          npm run build -- --out "$RUNNER_TEMP/rebuilt"
+          diff -r "$PUBLISHER_STAGE" "$RUNNER_TEMP/rebuilt"
+          for engine in chromium firefox webkit; do
+            npm run verify -- --engine "$engine"
+          done
+          npm run library -- --all-engines
+          npm run publish
+          diff -r "$PUBLISHER_STAGE/output" examples/output
+          cmp "$PUBLISHER_STAGE/Library.html" examples/Library.html
+          git diff --exit-code
