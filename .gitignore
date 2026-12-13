@@ -6,3 +6,7 @@ publisher.local.json
 examples/output/
 examples/Library.html
 .playwright-cli/
+
+# Private installation state, including interrupted recovery.
+.publisher-*/
+.publisher-*.partial

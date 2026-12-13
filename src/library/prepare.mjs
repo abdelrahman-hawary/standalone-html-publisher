@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { withWorkspace } from '../workspace.mjs';
 import { ENGINES } from '../config.mjs';
 import { discoverDocuments } from '../collection.mjs';
 import { writeFiles } from '../output.mjs';
@@ -8,7 +9,11 @@ import { verifyLibrary } from '../verify/library.mjs';
 import { ENTRY, existingLibrary } from './publication.mjs';
 import { renderLibrary } from './page.mjs';
 
-export async function prepareLibrary(config, { allEngines = false } = {}) {
+export async function prepareLibrary(config, options = {}) {
+  return withWorkspace(config, 'library', () => prepareLibraryLocked(config, options));
+}
+
+async function prepareLibraryLocked(config, { allEngines = false }) {
   const manifest = readManifest(config);
   if (!manifest.complete) throw new Error('A library needs a complete build.');
   existingLibrary(config.stage);

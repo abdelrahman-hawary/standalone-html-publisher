@@ -15,6 +15,9 @@ export function sourceFiles(config) {
     if (!fs.lstatSync(sourceRoot, { throwIfNoEntry: false })?.isDirectory()) {
       throw new Error(`Missing regular source directory: ${sourceRoot}`);
     }
+    if (!isWithin(fs.realpathSync(config.root), fs.realpathSync(sourceRoot))) {
+      throw new Error(`Source directory escapes the collection: ${sourceRoot}`);
+    }
     return walkFiles(sourceRoot).sort().map(file => ({ sourceRoot, collection, file }));
   });
 }
@@ -77,9 +80,24 @@ export function listExistingNotes(config, root) {
   }).sort();
 }
 
+// Resolve aliases even if the final directories do not exist yet.
+function canonical(file) {
+  return fs.existsSync(file) ? fs.realpathSync(file) : path.join(canonical(path.dirname(file)), path.basename(file));
+}
+
+export function checkCaptureDirectory(config, directory) {
+  const base = canonical(path.resolve(directory));
+  for (const { directory: course } of config.collections) {
+    for (const folder of [config.source, config.destination]) {
+      if (isWithin(canonical(path.join(config.root, course, folder)), base)) {
+        throw new Error('Keep screenshots outside source and published directories.');
+      }
+    }
+  }
+  if (fs.existsSync(base) && fs.readdirSync(base).length) throw new Error('Use an empty screenshot directory.');
+}
+
 export function checkOutputRoot(config, root) {
-  // Resolve the closest existing ancestor so aliases cannot redirect staging into the sources.
-  const canonical = (file) => fs.existsSync(file) ? fs.realpathSync(file) : path.join(canonical(path.dirname(file)), path.basename(file));
   const sources = config.collections.map(c => canonical(path.join(config.root, c.directory, config.source)));
   const base = canonical(root);
   const staging = path.resolve(root) === path.resolve(config.stage);

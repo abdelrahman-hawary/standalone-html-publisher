@@ -6,9 +6,10 @@
 // requires a stamp from every engine the configuration lists.
 import fs from 'node:fs';
 import path from 'node:path';
+import { withWorkspace } from '../workspace.mjs';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
-import { discoverDocuments, parseHeading, selectDocuments } from '../collection.mjs';
+import { checkCaptureDirectory, discoverDocuments, parseHeading, selectDocuments } from '../collection.mjs';
 import {
   readPage, systemFontUse, frames, layoutMetrics, contrastCheck, textSpacingCheck, viewerCheck, readerChecks,
 } from './browser.mjs';
@@ -32,6 +33,7 @@ function crashReason(err) {
 
 async function verifyDocument(browser, doc, config, shotsDir, engine) {
   const failures = [];
+  const captures = [];
   const fail = (msg) => failures.push(msg);
   if (!fs.existsSync(doc.outPath)) return { failures: [`missing output ${doc.outRel}`] };
 
@@ -142,7 +144,8 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
           if (shotsDir && scale === 100 && (width === 390 || width === 1440)) {
             await page.evaluate(() => window.scrollTo(0, 0));
             const stem = doc.outRel.slice(0, -5).replaceAll(path.sep, '__');
-            await page.screenshot({ path: path.join(shotsDir, `${stem}__${width}_${theme}.png`) });
+            const file = path.join(shotsDir, `${stem}__${width}_${theme}.png`);
+            captures.push([file, await page.screenshot()]);
           }
         }
       }
@@ -293,18 +296,25 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
 
     if (errors.length) fail(`console errors: ${errors.slice(0, 3).join(' | ')}`);
     if (requests.length) fail(`network requests: ${requests.slice(0, 3).join(', ')}`);
-    return { failures, stats, bytes: Buffer.byteLength(html), code: dom.code.length, math: tex.length, figures: dom.figures + dom.diagrams };
+    return { failures, stats, captures, bytes: Buffer.byteLength(html), code: dom.code.length, math: tex.length, figures: dom.figures + dom.diagrams };
   } finally {
     await context.close();
   }
 }
 
 export async function verify(config, opts = {}) {
+  return withWorkspace(config, 'verify', () => verifyLocked(config, opts));
+}
+
+async function verifyLocked(config, opts) {
   const manifest = readManifest(config);
   const all = discoverDocuments(config, config.stage);
   const docs = selectDocuments(all, config, opts);
   if (docs.length === 0) throw new Error('No matching documents.');
-  if (opts.screenshots) fs.mkdirSync(opts.screenshots, { recursive: true });
+  if (opts.screenshots) {
+    checkCaptureDirectory(config, opts.screenshots);
+    fs.mkdirSync(opts.screenshots, { recursive: true });
+  }
   const engine = opts.engine || 'chromium';
   if (!Object.hasOwn(ENGINES, engine)) throw new Error(`Unknown engine: ${engine}`);
   const jobs = Number(opts.jobs ?? 1);
@@ -318,7 +328,7 @@ export async function verify(config, opts = {}) {
   let next = 0;
   let version = '';
   console.log(`Stage: ${config.stage} (digest ${manifest.digest.slice(0, 16)})`);
-  await Promise.all(Array.from({ length: Math.min(jobs, docs.length) }, async (_, worker) => {
+  const workers = await Promise.allSettled(Array.from({ length: Math.min(jobs, docs.length) }, async (_, worker) => {
     // Separate windows keep a worker's navigation from stealing focus from another worker's dialog.
     let browser = await ENGINES[engine].launch();
     version = browser.version();
@@ -337,6 +347,7 @@ export async function verify(config, opts = {}) {
           r = await check(doc);
           if (!browser.isConnected()) browser = await ENGINES[engine].launch();
         }
+        for (const [file, bytes] of r.captures ?? []) fs.writeFileSync(file, bytes, { flag: 'wx' });
         for (const [k, v] of Object.entries(r.stats?.mathOverflow || {})) panning[k] = (panning[k] || 0) + v;
         for (const [k, v] of Object.entries(r.stats?.minLabel || {})) smallestLabel[k] = Math.min(smallestLabel[k] ?? Infinity, v);
         if (r.failures.length) {
@@ -351,6 +362,8 @@ export async function verify(config, opts = {}) {
       await browser.close();
     }
   }));
+  const stopped = workers.find(worker => worker.status === 'rejected');
+  if (stopped) throw stopped.reason;
   console.log(`\n${docs.length - failed}/${docs.length} documents passed in ${engine}` +
     ` (code blocks ${totals.code}, math ${totals.math}, figures ${totals.figures}, ${(totals.bytes / 1048576).toFixed(1)} MB)`);
   const row = (label, data, fmt) =>

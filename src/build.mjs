@@ -1,7 +1,8 @@
 // Build: render every selected Markdown source to a self-contained HTML document in the stage.
 import fs from 'node:fs';
 import path from 'node:path';
-import { discoverDocuments, parseHeading, selectDocuments, sourceFiles, checkOutputRoot } from './collection.mjs';
+import { withWorkspace } from './workspace.mjs';
+import { discoverDocuments, parseHeading, selectDocuments, sourceFiles } from './collection.mjs';
 import { loadFonts } from './render/fonts.mjs';
 import { FigureRenderer } from './render/figures.mjs';
 import { createRenderer } from './render/markdown.mjs';
@@ -27,17 +28,16 @@ function splitCode(markdown) {
 }
 
 export async function build(config, options = {}) {
+  return withWorkspace(config, 'build', () => buildLocked(config, options));
+}
+
+async function buildLocked(config, options) {
   const files = sourceFiles(config);
   const corpus = discoverDocuments(config, config.stage, files);
   if (!corpus.length) throw new Error('No Markdown sources found');
-  if (fs.existsSync(config.stage) && fs.realpathSync(config.stage) === fs.realpathSync(config.root)) {
-    throw new Error('The stage must be separate from the collection. Publish installs verified files there.');
-  }
-  checkOutputRoot(config, config.stage);
   const full = !options.collection && !options.file && !options.pilot;
   const targets = selectDocuments(corpus, config, options);
   if (!targets.length) throw new Error('No matching Markdown sources.');
-  fs.mkdirSync(config.stage, { recursive: true });
   const inputs = inputDigest(config, files);
   console.log(`Building ${targets.length} of ${corpus.length} document(s) from ${config.root}`);
   console.log(`Stage: ${config.stage}`);

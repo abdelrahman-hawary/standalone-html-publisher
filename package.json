@@ -32,7 +32,8 @@
     "verify": "node src/cli.mjs verify",
     "library": "node src/cli.mjs library",
     "publish": "node src/cli.mjs publish",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "recover": "node src/cli.mjs recover"
   },
   "dependencies": {
     "@fontsource/source-serif-4": "^5.3.1",

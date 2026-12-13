@@ -10,16 +10,18 @@ const COMMANDS = {
   build: { switches: ['pilot'], values: [...COMMON, ...SELECT] },
   verify: { switches: ['pilot'], values: [...COMMON, ...SELECT, 'engine', 'jobs', 'screenshots'] },
   library: { switches: ['all-engines'], values: COMMON },
+  recover: { switches: [], values: ['config', 'library'] },
   publish: { switches: ['prune'], values: COMMON },
 };
 
 const USAGE = `Standalone HTML Publisher ${VERSION}
 
-Usage: publisher <build|verify|library|publish> [options]
+Usage: publisher <build|verify|library|publish|recover> [options]
 
   build     Render the collection into the stage
   verify    Check the stage against its sources in a browser
   library   Prepare and verify the optional offline Library.html
+  recover   Restore an interrupted publication without a stage
   publish   Install the verified stage into the collection
 
 Options
@@ -39,7 +41,7 @@ async function main() {
   const [command, ...rest] = process.argv.slice(2);
   if (!command || command === '--help' || command === 'help') return console.log(USAGE);
   if (command === '--version') return console.log(VERSION);
-  if (!Object.hasOwn(COMMANDS, command)) throw new Error(`Unknown command "${command}". Use build, verify, library or publish.`);
+  if (!Object.hasOwn(COMMANDS, command)) throw new Error(`Unknown command "${command}". Use build, verify, library, publish or recover.`);
   const options = parseArgs(rest, COMMANDS[command]);
   const config = loadConfig(options);
   if (command === 'build') await (await import('./build.mjs')).build(config, options);
@@ -49,7 +51,11 @@ async function main() {
   } else if (command === 'library') {
     const { prepareLibrary } = await import('./library/prepare.mjs');
     await prepareLibrary(config, { allEngines: options['all-engines'] });
-  } else (await import('./publish.mjs')).publish(config, options);
+  } else {
+    const { publish, recover } = await import('./publish.mjs');
+    if (command === 'recover') recover(config);
+    else publish(config, options);
+  }
 }
 
 main().catch((error) => {

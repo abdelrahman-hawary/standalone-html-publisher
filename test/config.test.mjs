@@ -183,6 +183,7 @@ test('a full build only retires unchanged, previously staged pages', async t => 
   assert.equal(fs.readFileSync(docs[0].outPath, 'utf8'), 'guide');
   fs.unlinkSync(stray);
   writeBuildFiles(config, [[docs[0].outRel, 'partial']], false);
+  writeManifest(config, docs, { generator: 'test', partial: true });
   assert.equal(fs.readFileSync(docs[1].outPath, 'utf8'), 'retired');
   fs.appendFileSync(docs[1].outPath, '!');
   assert.throws(rebuild, /unmanaged or edited.*retired.html/);
@@ -205,4 +206,50 @@ test('a failed full verification revokes the earlier pass for that engine only',
   assert.equal(await verify(config), false);
   assert.equal(readStamp(config, 'chromium'), null);
   assert.equal(readStamp(config, 'webkit').digest, manifest.digest);
+});
+
+test('a matching output path does not authorize overwriting an unmanaged stage file', async t => {
+  const { writeBuildFiles } = await import('../src/stage.mjs');
+  const { root, config: file } = fixture(t, {});
+  const config = loadConfig({ config: file, out: path.join(root, 'stage') });
+  const [doc] = discoverDocuments(config, config.stage);
+  writeFiles(config.stage, [[doc.outRel, 'personal']]);
+  assert.throws(() => writeBuildFiles(config, [[doc.outRel, 'generated']], true), /unmanaged or edited/);
+  assert.equal(fs.readFileSync(doc.outPath, 'utf8'), 'personal');
+});
+
+test('stage metadata cannot replace configuration files or unrelated JSON', async t => {
+  const { writeBuildFiles, MANIFEST } = await import('../src/stage.mjs');
+  for (const name of [MANIFEST, 'publisher-verified-chromium.json']) {
+    const { root, config: file } = fixture(t, {});
+    const stage = path.join(root, 'stage');
+    fs.mkdirSync(stage);
+    const local = path.join(stage, name);
+    fs.copyFileSync(file, local);
+    const config = loadConfig({ config: local, library: root, out: stage });
+    assert.throws(() => writeBuildFiles(config, [['published/a.html', 'html']], true), /unrelated stage metadata/);
+    assert.equal(fs.readFileSync(local, 'utf8'), '{}');
+    assert.ok(!fs.existsSync(path.join(stage, 'published')));
+  }
+});
+
+test('capture paths protect source folders, existing files and symlink targets', async t => {
+  const { checkCaptureDirectory } = await import('../src/collection.mjs');
+  const { root, config: file } = fixture(t, {});
+  const config = loadConfig({ config: file });
+  const dir = path.join(root, 'shots');
+  fs.mkdirSync(dir);
+  checkCaptureDirectory(config, dir);
+  const png = path.join(dir, 'original.png');
+  fs.writeFileSync(png, 'original');
+  assert.throws(() => checkCaptureDirectory(config, dir), /empty screenshot/);
+  fs.symlinkSync(path.join(root, 'content'), path.join(root, 'alias'));
+  assert.throws(() => checkCaptureDirectory(config, path.join(root, 'alias/new')), /outside source/);
+  assert.equal(fs.readFileSync(png, 'utf8'), 'original');
+});
+
+test('an intermediate symlink cannot bring files from outside the collection into a build', t => {
+  const { root, config } = fixture(t, { collections: [{ directory: 'course' }] });
+  fs.symlinkSync(fixture(t, {}).root, path.join(root, 'course'));
+  assert.throws(() => discoverDocuments(loadConfig({ config })), /escapes the collection/);
 });

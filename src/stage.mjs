@@ -27,6 +27,19 @@ function readJson(file) {
   }
 }
 
+// These names can also be chosen for a personal JSON file or the config itself.
+function checkMetadata(config, name) {
+  const file = path.join(config.stage, name);
+  const entry = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!entry) return;
+  const data = readJson(file);
+  const owned = name === MANIFEST ? data?.files && data.config === config.file :
+    data?.engine && name === stampFile(data.engine);
+  if (!owned || !data.digest || fs.realpathSync(file) === fs.realpathSync(config.file)) {
+    throw new Error(`Refusing to replace unrelated stage metadata: ${file}`);
+  }
+}
+
 /** Digest of a file list: changes when any path or content changes. */
 function digestOf(files) {
   return sha256(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)).map(([file, hash]) => `${hash}  ${file}\n`).join(''));
@@ -73,24 +86,29 @@ export function inventory(config, root, expected) {
 /** Remove only unchanged pages from the previous build of this collection. */
 export function writeBuildFiles(config, outputs, full) {
   const { stage } = config;
-  // Partial builds also record every staged page. Verify files they keep before claiming them.
-  const [untouched] = inventory(config, stage, new Set(outputs.map(([name]) => name)));
-  if (untouched.length) {
+  // A matching filename alone does not establish ownership of an existing page.
+  for (const name of [MANIFEST, ...checks.map(stampFile)]) checkMetadata(config, name);
+  const planned = new Map(outputs);
+  const existing = listExistingNotes(config, stage);
+  if (existing.length) {
     const previous = readJson(path.join(stage, MANIFEST));
-    for (const relative of untouched) {
+    for (const relative of existing) {
       const key = manifestPath(relative);
-      if (previous?.config !== config.file || previous.files?.[key] !== sha256(fs.readFileSync(path.join(stage, relative)))) {
+      const digest = sha256(fs.readFileSync(path.join(stage, relative)));
+      if (previous?.config !== config.file || previous.files?.[key] !== digest) {
+        if (planned.has(relative) && sha256(planned.get(relative)) === digest) continue;
         throw new Error(`Found unmanaged or edited file: ${relative}. Use a separate --out directory.`);
       }
     }
   }
   writeFiles(stage, outputs);
   if (full) {
-    for (const relative of untouched) fs.unlinkSync(path.join(stage, relative));
+    for (const relative of existing) if (!planned.has(relative)) fs.unlinkSync(path.join(stage, relative));
   }
 }
 
 export function invalidateStamp(config, engine) {
+  checkMetadata(config, stampFile(engine));
   fs.rmSync(path.join(config.stage, stampFile(engine)), { force: true });
 }
 
