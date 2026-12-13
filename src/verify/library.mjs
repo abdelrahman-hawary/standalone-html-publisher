@@ -43,6 +43,29 @@ async function colors(page) {
   }
 }
 
+async function checkReturnPoint(page, frame) {
+  if (!await frame.locator('[data-contents]').count()) return;
+  await page.setViewportSize({ width: 320, height: 570 });
+  const root = frame.locator('html');
+  const position = () => root.evaluate(el => el.ownerDocument.defaultView.scrollY);
+  const start = await root.evaluate(async el => {
+    const view = el.ownerDocument.defaultView;
+    await el.ownerDocument.fonts.ready;
+    view.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
+    return view.scrollY;
+  });
+  if (start > 0) {
+    await frame.locator('[data-contents]').press('Enter');
+    await frame.locator('#contents a').first().click();
+    const back = frame.locator('[data-return]');
+    await back.waitFor({ state: 'visible', timeout: 5000 });
+    await back.press('Enter');
+    assert.ok(Math.abs(await position() - start) < 2, 'Contents lost the reading position inside the library');
+  }
+  await frame.locator('.bar-id').press('Enter');
+  await page.setViewportSize({ width: 1440, height: 840 });
+}
+
 async function checkLibrary(browser, file, docs, expected, isolated, partial) {
   const issues = [];
   const page = await openOffline(browser, file, issues);
@@ -87,6 +110,7 @@ async function checkLibrary(browser, file, docs, expected, isolated, partial) {
     const reader = document.querySelector('iframe.visible')?.contentDocument;
     return reader?.querySelector('[data-library]') && reader.defaultView.scrollY === 0;
   });
+  await checkReturnPoint(page, frame);
   const hide = frame.locator('[data-answers-toggle]');
   const exercise = await hide.count();
   if (exercise) await hide.click();

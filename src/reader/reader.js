@@ -616,11 +616,11 @@
         }
       }
       unfoldAround(target);
+      // A relative fragment can resolve against an embedding document's URL.
+      // If history is read-only, keep the jump local without firing popstate.
       try {
-        history.pushState(null, '', '#' + encodeURIComponent(id));
-      } catch {
-        location.hash = id;
-      }
+        history.pushState(null, '', location.href.split('#')[0] + '#' + encodeURIComponent(id));
+      } catch { /* Focus and scroll still provide in-page navigation. */ }
       target.setAttribute('tabindex', '-1');
       target.scrollIntoView({ block: 'start' });
       target.focus({ preventScroll: true });

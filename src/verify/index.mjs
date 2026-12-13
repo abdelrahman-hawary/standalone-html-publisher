@@ -125,8 +125,9 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
     const stats = { mathOverflow: {}, minLabel: {} };
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
-      for (const theme of ['light', 'dark']) {
-        for (const scale of SCALES) {
+      // Keep the same text geometry while comparing both themes.
+      for (const scale of SCALES) {
+        for (const theme of ['light', 'dark']) {
           const m = await layoutMetrics(page, theme, scale);
           const at = `${width}px ${theme} ${scale}%`;
           if (m.pageOverflow > 0) fail(`${at}: page scrolls sideways by ${m.pageOverflow}px`);
