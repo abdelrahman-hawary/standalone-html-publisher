@@ -1,0 +1,27 @@
+/* Windows high contrast: keep panels and the correct answer distinguishable without color. */
+@media (forced-colors: active) {
+  .sheet,
+  .bar-inner,
+  .pop,
+  .doc .answer,
+  .doc .solution,
+  .doc .choice,
+  .doc blockquote,
+  .code,
+  .table-scroll {
+    border: 1px solid CanvasText;
+  }
+
+  .doc .choice-correct {
+    outline: 2px solid Highlight;
+  }
+
+  [data-answers='hidden']:not([data-printing]) .choices[data-answer]:not([data-shown]) .choice-correct {
+    outline: none;
+  }
+
+  :is(.figure-frame, .viewer-canvas) > * {
+    filter: none !important;
+    mix-blend-mode: normal !important;
+  }
+}

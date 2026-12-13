@@ -1,17 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="140" viewBox="0 0 720 140" role="img" aria-labelledby="title">
   <title id="title">Build, then Verify, then Publish</title>
   <style>
-    .paper { fill: #edf3fc; }
-    .rail { fill: none; stroke: #7188ad; stroke-width: 2; }
-    .step { fill: #172c50; font: 600 40px Georgia, serif; }
-    .check { fill: #1f4fcc; }
-    .station { fill: #edf3fc; stroke: #536e96; stroke-width: 2; }
+    .paper { fill: #f1f3f9; }
+    .rail { fill: none; stroke: #a6aec2; stroke-width: 2; }
+    .step { fill: #101526; font: 600 40px Georgia, serif; }
+    .check { fill: #1043a8; }
+    .station { fill: #f1f3f9; stroke: #575d71; stroke-width: 2; }
     @media (prefers-color-scheme: dark) {
-      .paper { fill: #151f35; }
-      .rail { stroke: #778fb9; }
-      .step { fill: #eff4ff; }
-      .check { fill: #a9c1ff; }
-      .station { fill: #151f35; stroke: #9bb0d2; }
+      .paper { fill: #090b11; }
+      .rail { stroke: #434c69; }
+      .step { fill: #edf0f7; }
+      .check { fill: #75a5fe; }
+      .station { fill: #090b11; stroke: #929bb2; }
     }
   </style>
   <rect class="paper" width="720" height="140" rx="8"/>

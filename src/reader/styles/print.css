@@ -1,0 +1,80 @@
+/* Print: the light palette on white paper, without the controls. */
+@media print {
+  :root {
+    --ground: #fff;
+    --page: #fff;
+    --ink: #000;
+    --u: 10.5pt;
+    --pad: 0;
+  }
+
+  .bar,
+  .pop,
+  .expand-figure,
+  .section-toggle,
+  .math-inspect,
+  .copy,
+  .viewer,
+  .skip,
+  .reveal-toggle,
+  .reveal-choice,
+  .figure-pan-hint {
+    display: none !important;
+  }
+
+  .page {
+    padding: 0;
+  }
+
+  .sheet {
+    width: auto;
+    margin: 0;
+    border: 0;
+    background: none;
+  }
+
+  .doc-head {
+    padding-top: 0;
+  }
+
+  .section[hidden] {
+    display: contents;
+    content-visibility: visible;
+  }
+
+  /* Browsers leave out backgrounds by default, so the key cannot rely on its fill. */
+  .choice-correct .choice-key {
+    background: none;
+    color: var(--correct);
+  }
+
+  .code-body code {
+    white-space: pre-wrap;
+  }
+
+  .math,
+  .figure-frame {
+    overflow: visible;
+  }
+
+  .figure-frame > svg,
+  .figure-frame > img {
+    min-width: 0;
+  }
+
+  .figure,
+  .code,
+  .math,
+  .answer,
+  .choices,
+  .doc tr {
+    break-inside: avoid;
+  }
+
+  .section-head,
+  .doc h3,
+  .doc .question,
+  .doc .lead {
+    break-after: avoid;
+  }
+}

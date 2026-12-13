@@ -61,7 +61,7 @@ test('the answer control follows actual answers and solved exercises', async () 
   assert.match(exercise, /<span class="choice-key">B<span class="choice-punct">\. <\/span><\/span>South/);
   assert.match(exercise, /<details class="reveal" data-reveal="solution" open>/);
   assert.match(exercise, /<ul class="choices" style="--choice-min:[\d.]+em" data-answer="">/);
-  assert.match(exercise, /<div class="reveal-content">[\s\S]*?<div class="math"/);
+  assert.match(exercise, /<div class="reveal-content flow">[\s\S]*?<div class="math"/);
 });
 
 test('numbered steps stay inside a worked solution', async () => {
@@ -84,7 +84,6 @@ test('listing indentation survives in highlighted and plain code', async () => {
       markdown: ['# Example', '', '```' + language, code, '```'].join('\n'),
       srcPath: path.join(sourceRoot, 'input.md'),
       sourceRoot,
-      codeSurface: collectionTheme(collection).codeSurface,
     });
     const listing = html.match(/<code>([\s\S]*?)<\/code>/)[1];
     assert.match(listing, /class="line" style="--line-indent:6">/);
@@ -194,7 +193,6 @@ test('SQL syntax templates are highlighted and keep their brackets', async () =>
     srcPath: path.join(sourceRoot, 'input.md'),
     sourceRoot,
     markdown: '# Title\n\n```sql\n' + code + '\n```\n\n```text\nplain\n```',
-    codeSurface: collectionTheme(collection).codeSurface,
   });
   const listing = html.match(/<pre class="shiki[\s\S]*?<\/pre>/)[0];
   assert.equal(listing.replace(/<[^>]+>/g, '').replace(/&#x27;|&#39;/g, "'"), code);
@@ -217,7 +215,7 @@ test('the document header names the course and the title, without counts or read
   const head = html.match(/<header class="doc-head">([\s\S]*?)<\/header>/)[1];
   assert.match(head, /<p class="doc-course"><span class="doc-code" translate="no">TEST<\/span> <span>Test collection<\/span><\/p>\s*<h1 class="title">/);
   assert.doesNotMatch(head, /min read|sections/);
-  assert.match(html, /<span class="pop-meta">2 sections<\/span>/);
+  assert.match(html, /<span class="pop-meta"[^>]*>2 sections<\/span>/);
 });
 
 test('plain documents omit the viewer and desktop navigation tracks keyboard jumps', async t => {
@@ -246,4 +244,159 @@ test('section ids cannot shadow reader controls', async () => {
     sourceRoot, srcPath: path.join(sourceRoot, 'guide.md'),
   });
   assert.deepEqual(contents.map(item => item.id), ['contents-2', 'reading-settings-2', 'top-2']);
+});
+
+test('reading colors stay the same across collections; only the identity accent changes', () => {
+  const palette = (css) => Object.fromEntries([...css.matchAll(/--([\w-]+):(#[A-F0-9]{6});/g)].map(([, role, value]) => [role, value]));
+  const other = { ...collection, accent: { light: '#B83D13', dark: '#FF9A78' } };
+  for (const mode of ['lightCss', 'darkCss']) {
+    const [a, b] = [collection, other].map((c) => palette(collectionTheme(c)[mode]));
+    const changed = Object.keys(a).filter((role) => a[role] !== b[role]);
+    assert.ok(changed.includes('accent'));
+    assert.ok(changed.every((role) => role.startsWith('accent')), `${mode}: ${changed}`);
+    assert.equal(new Set([a.heading, a.subheading, a.term, a.correct]).size, 4);
+  }
+});
+
+test('an accent that cannot be read or could be taken for a correct answer stops the build', () => {
+  const themed = (accent) => () => collectionTheme({ ...collection, accent: { ...collection.accent, ...accent } });
+  assert.throws(themed({ dark: '#20304A' }), /TEST dark: accent on page contrast/);
+  assert.throws(themed({ light: '#0B6B3A' }), /correct-answer hue/);
+});
+
+test('OKLCH colors outside sRGB are refused instead of clipped', async () => {
+  const { oklch, contrast, hueDistance } = await import('../src/render/color.mjs');
+  assert.equal(oklch(1, 0, 0), '#FFFFFF');
+  assert.throws(() => oklch(0.7, 0.3, 262), /outside sRGB/);
+  assert.equal(contrast('#000000', '#FFFFFF').toFixed(2), '21.00');
+  assert.ok(hueDistance('#FF0000', '#00FF00') > 100);
+});
+
+test('bracketed and bold choice keys become one set of choices', async () => {
+  const options = ['- **(A)** Several issues', '- **(B)** Trust ✓', '- (C) One *main* issue'].join('\n');
+  const { html, hasAnswers } = await render({
+    markdown: `# Title\n\n**7. Negotiation aims to:**\n\n${options}\n\n- (see below) plain\n- **(A), (B)** together`,
+    srcPath: path.join(sourceRoot, 'input.md'), sourceRoot,
+  });
+  assert.ok(hasAnswers);
+  assert.match(html, /<p class="question"><strong><span class="qnum">7\.<\/span>/);
+  assert.equal((html.match(/class="choice(?: choice-correct)?"/g) || []).length, 3);
+  assert.match(html, /<span class="choice-key"><span class="choice-punct">\(<\/span>A<span class="choice-punct">\) <\/span><\/span>Several issues/);
+  assert.match(html, /<li>\s*<p>\(see below\) plain<\/p>\s*<\/li>\s*<li>\s*<p><strong>\(A\), \(B\)<\/strong> together<\/p>/);
+  const list = html.match(/<ul class="choices"[\s\S]*?<\/ul>/)[0].replace(/<[^>]+>/g, '');
+  assert.match(list, /\(A\) Several issues\s+\(B\) Trust ✓\s+\(C\) One main issue/);
+});
+
+test('lowercase bracketed parts of a question stay an ordinary list', async () => {
+  const { html, hasAnswers } = await render({
+    markdown: '# Title\n\n**Q1. Two resistors.**\n\n- **(a)** Find $I$.\n- **(b)** Find the power.\n\nPlain:\n\n- (a) Series\n- (b) Parallel',
+    srcPath: path.join(sourceRoot, 'input.md'), sourceRoot,
+  });
+  assert.ok(!hasAnswers);
+  assert.doesNotMatch(html, /choice/);
+});
+
+test('blocks, lists and tables take the direction of their text', async () => {
+  const markdown = '# Title\n\n- أول\n- Second\n\n| الوحدة | Symbol |\n| --- | --- |\n| متر | m |\n\n> ملاحظة';
+  const { html } = await render({ markdown, srcPath: path.join(sourceRoot, 'input.md'), sourceRoot });
+  assert.match(html, /<ul lang="ar" dir="rtl">\s*<li><bdi[^>]*>أول<\/bdi><\/li>\s*<li lang="en" dir="ltr">Second<\/li>/);
+  assert.match(html, /<table lang="ar" dir="rtl">[\s\S]*<th><bdi lang="en" dir="ltr">Symbol<\/bdi><\/th>/);
+  assert.match(html, /<blockquote lang="ar" dir="rtl">\s*<p>/);
+
+  const arabic = await createRenderer({ figures: null, language: 'ar', direction: 'rtl' });
+  const rtl = await arabic({ markdown: '# عنوان\n\nنص عربي.\n\nEnglish text.', srcPath: path.join(sourceRoot, 'input.md'), sourceRoot });
+  assert.match(rtl.html, /<p>نص عربي\.<\/p>\s*<p dir="ltr">English text\.<\/p>/);
+  const html2 = page({ collection, config: { ...templateConfig, language: 'ar', direction: 'rtl' }, heading: { title: 'عنوان' }, theme: collectionTheme(collection), page: rtl });
+  assert.match(html2, /<html lang="ar" dir="rtl"/);
+});
+
+test('the content policy admits the page scripts, refuses injected ones and prints revealed answers', async (t) => {
+  const result = await render({
+    markdown: '# Guide\n\n**Q1. Which?**\n\n- A. One\n- B. Two ✓\n\n**Q2. Why?**\n\n**Solution**\n\nBecause.',
+    sourceRoot, srcPath: path.join(sourceRoot, 'guide.md'),
+  });
+  const html = page({ page: result, heading: { title: 'Guide' }, collection, config: templateConfig, theme: collectionTheme(collection) })
+    .replace('</body>', '<script>window.injected = true</script></body>');
+  const browser = await firefox.launch();
+  t.after(() => browser.close());
+  const tab = await browser.newPage({ colorScheme: 'light' });
+  await tab.setContent(html);
+  assert.equal(await tab.evaluate(() => window.injected), undefined);
+  assert.equal(await tab.evaluate(() => document.documentElement.dataset.theme), 'dark');
+  await tab.click('[data-answers-toggle]');
+  assert.equal(await tab.locator('.reveal-content').isVisible(), false);
+  await tab.emulateMedia({ media: 'print' });
+  const printed = await tab.evaluate(() => {
+    window.dispatchEvent(new Event('beforeprint'));
+    const solution = document.querySelector('.reveal-content');
+    return {
+      visible: solution.checkVisibility(), opacity: getComputedStyle(solution).opacity,
+      animations: document.getAnimations().length,
+      ground: getComputedStyle(document.documentElement).backgroundColor, ink: getComputedStyle(document.querySelector('.doc')).color,
+    };
+  });
+  assert.deepEqual(printed, { visible: true, opacity: '1', animations: 0, ground: 'rgb(255, 255, 255)', ink: 'rgb(0, 0, 0)' });
+});
+
+test('Arabic keeps its direction past numbers, keys, code and math, and names its own anchors', async () => {
+  const arabic = await createRenderer({ figures: null, language: 'ar', direction: 'rtl' });
+  const markdown = [
+    '# عنوان', '## 1. قراءة المقياس', '`SELECT` تعيد الصفوف.', '$V$ هو فرق الجهد.', 'Java هي لغة برمجة مستخدمة.',
+    '## 2. الأسئلة', '**Q1. ما الوحدة؟**', '- A. المتر\n- B. الثانية', '**Solution**', 'المتر هو الوحدة.',
+  ].join('\n\n');
+  const { html, contents } = await arabic({ markdown, srcPath: path.join(sourceRoot, 'input.md'), sourceRoot });
+  assert.doesNotMatch(html, /<(?:p|h2|h3|ul|li)\b[^>]*\bdir="ltr"/);
+  assert.deepEqual(contents.map(({ id }) => id), ['1-قراءة-المقياس', '2-الأسئلة']);
+});
+
+test('sections wrap their content and the contents list their subsections', async () => {
+  const source = { sourceRoot, srcPath: path.join(sourceRoot, 'input.md') };
+  const { html, contents } = await render({ ...source, markdown: '# T\n\nIntro.\n\n## One\n\n### Part\n\nText.\n\n## Two\n\nEnd.' });
+  assert.deepEqual(contents.map(({ id, children }) => [id, children.map((child) => child.id)]), [['one', ['part']], ['two', []]]);
+  assert.match(html, /<p>Intro\.<\/p>\s*<div class="section-head">\s*<h2 id="one"[^>]*>One<\/h2>\s*<button[^>]+aria-controls="one:body"/);
+  assert.match(html, /<div class="section flow" id="one:body">\s*<h3[\s\S]*?<p>Text\.<\/p>\s*<\/div>\s*<div class="section-head">\s*<h2 id="two"/);
+  const single = await render({ ...source, markdown: '# T\n\n## Only\n\nText.' });
+  assert.doesNotMatch(single.html, /data-section-toggle/);
+});
+
+test('folded sections stay reachable by link and the contents can be put away', async (t) => {
+  const markdown = '# Guide\n\n## First\n\n### Detail\n\nText.\n\n## Second\n\n' + 'More.\n\n'.repeat(60);
+  const result = await render({ markdown, sourceRoot, srcPath: path.join(sourceRoot, 'guide.md') });
+  const html = page({ page: result, heading: { title: 'Guide' }, collection, config: templateConfig, theme: collectionTheme(collection) });
+  const browser = await firefox.launch();
+  t.after(() => browser.close());
+  const tab = await browser.newPage({ viewport: { width: 1440, height: 800 }, reducedMotion: 'reduce' });
+  await tab.setContent(html);
+  const detail = tab.locator('#detail');
+  await tab.click('[data-fold-all]');
+  assert.equal(await detail.isVisible(), false);
+  assert.equal(await tab.getAttribute('[data-fold-all]', 'aria-label'), 'Expand all sections');
+  await tab.click('[data-toc-toggle]');
+  await tab.click('#contents a[href="#detail"]');
+  assert.equal(await detail.isVisible(), true);
+  assert.equal(await tab.evaluate(() => document.activeElement.id), 'detail');
+  assert.equal(await tab.locator('[data-section-toggle][aria-expanded="true"]').count(), 1);
+  await tab.click('#contents a[href="#second"]');
+  assert.equal(await tab.locator('[data-section-toggle][aria-expanded="true"]').count(), 2);
+  assert.equal(await tab.evaluate(() => document.activeElement.id), 'second');
+  await tab.click('[data-contents]');
+  assert.equal(await tab.locator('#contents').isVisible(), false);
+  assert.equal(await tab.getAttribute('[data-contents]', 'aria-expanded'), 'false');
+});
+
+test('blocked clipboard leaves source selected for manual copying', async t => {
+  const markdown = '# Example\n\n```text\nHello, study group!\n```';
+  const result = await render({ markdown, sourceRoot, srcPath: path.join(sourceRoot, 'sample.md') });
+  const browser = await firefox.launch();
+  t.after(() => browser.close());
+  const tab = await browser.newPage();
+  await tab.setContent(page({ page: result, heading: { title: 'Example' }, collection, config: templateConfig, theme: collectionTheme(collection) }));
+  await tab.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+    document.execCommand = () => false;
+  });
+  await tab.click('[data-copy]');
+  assert.equal(await tab.evaluate(() => getSelection().toString().trim()), 'Hello, study group!');
+  assert.match(await tab.textContent('[data-status]'), /selected/i);
+  assert.equal(await tab.locator('textarea').count(), 0);
 });

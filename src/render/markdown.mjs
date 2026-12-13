@@ -3,10 +3,11 @@
 import path from 'node:path';
 import MarkdownIt from 'markdown-it';
 import { renderImage, svgFigure } from './figures.mjs';
-import { escapeHtml } from './html.mjs';
+import { escapeHtml, hasArabic, textDirection } from './html.mjs';
+import { icon } from './icons.mjs';
 import { installMath } from './math.mjs';
 import { createCodeRenderer } from './code.mjs';
-import { mix } from './theme.mjs';
+import { mix } from './color.mjs';
 
 const ANSWER_LABEL = /^(Answer|Solution)s?(?:\s*(?:\([^)]*\)|[—–-]\s+.+))?:?$/i;
 const CORRECT_MARK = /\s*✓\s*$/;
@@ -14,9 +15,9 @@ const LETTER_ANSWER = /^[A-H]\.$/;
 // A quantity and its unit ("8.5 A", "4.7 kΩ", "45 min") stay on one line; the space is kept.
 const QUANTITY = /(?<![\p{L}\p{N}_.,])\d(?:[\d.,]*\d)? (?:[kMGmµμnp]?(?:V|A|Ω|W|Hz|F|H|J|C|s)|°C|K|kg|g|cm|mm|km|m|dB|[kKMGT]B|bits?|bytes?|h|min|EGP)(?![\p{L}\p{N}_])/gu;
 
+const ARABIC_RUN = /\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*(?:[ \u00a0]+\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*)*/gu;
+
 const plainText = (inline) => (inline?.children || []).map((c) => c.type === 'softbreak' ? ' ' : c.content || '').join('');
-const hasArabic = (text) => /\p{Script=Arabic}/u.test(text);
-const startsInArabic = (text) => hasArabic(text.match(/\p{L}/u)?.[0] || '');
 
 // "Q01 — …" headings and bold question stems ("**Q01. …**", "**1. …**") get a styled number.
 const QUESTION_RE = /^(Q\d{1,3})(?=[\s.:—–-])/;
@@ -74,16 +75,53 @@ function markQuestionNumber(state, inline, pattern, cls = 'qnum') {
   return true;
 }
 
+// Latin headings give ASCII anchors; a heading in another script keeps its own letters.
 function slugify(text) {
-  return (
-    text
-      .normalize('NFKD')
-      .replace(/[̀-ͯ]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 64) || 'section'
-  );
+  const slug = (form, separators) => text.normalize(form).replace(/\p{M}+/gu, '').toLowerCase()
+    .replace(separators, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+  const latin = slug('NFKD', /[^a-z0-9]+/g);
+  return (/[a-z]/.test(latin) && latin) || slug('NFC', /[^\p{L}\p{N}]+/gu) || 'section';
+}
+
+// The words that decide a block's direction: not its code, math, question number or choice key.
+const directionText = (inline) => (inline.children ?? [])
+  .filter((c) => c.type === 'text').map((c) => c.content).join(' ')
+  .replace(/^\s*(?:Q\d{1,3}\b|\(?[A-Za-z][.)](?=\s))/, '');
+const DIRECTIONAL = new Set(['paragraph_open', 'heading_open', 'bullet_list_open', 'ordered_list_open',
+  'list_item_open', 'blockquote_open', 'table_open', 'th_open', 'td_open']);
+
+/**
+ * Mark every block that reads against its container's direction. A list or table takes the
+ * direction of its first entry, so its markers and columns follow; entries that differ are marked
+ * on their own.
+ */
+function markDirection(tokens, { language, direction }) {
+  const context = [direction];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.nesting === -1) context.pop();
+    if (t.nesting !== 1) continue;
+    const inherited = context.at(-1);
+    let first = i + 1;
+    while (tokens[first]?.nesting === 1) first++;
+    // "Solution" on its own line labels what follows and stays on the side of the page.
+    const own = DIRECTIONAL.has(t.type) && !t.hidden && !/-label\b/.test(classOf(t)) && tokens[first]?.type === 'inline'
+      ? textDirection(directionText(tokens[first])) : null;
+    if (own && own !== inherited) {
+      const lang = own === direction ? language : own === 'rtl' ? 'ar' : null;
+      if (t.type === 'th_open' || t.type === 'td_open') {
+        // The cell keeps its column's side and rules; only its text turns.
+        const [open, close] = [new t.constructor('html_inline', '', 0), new t.constructor('html_inline', '', 0)];
+        open.content = `<bdi${lang ? ` lang="${escapeHtml(lang)}"` : ''} dir="${own}">`;
+        close.content = '</bdi>';
+        tokens[first].children = [open, ...tokens[first].children, close];
+      } else {
+        if (lang) t.attrSet('lang', lang);
+        t.attrSet('dir', own);
+      }
+    }
+    context.push(own ?? inherited);
+  }
 }
 
 // Core rule: lift the H1 into the document header, give figures and sections their own
@@ -115,12 +153,6 @@ function enrich(state) {
       t.attrSet('id', id);
       if (t.tag === 'h2' && tokens[i + 1].children.some((child) => child.type === 'math_inline')) {
         t.attrSet('data-section-title', label);
-      }
-    }
-    if (t.type === 'heading_open' || t.type === 'paragraph_open') {
-      if (startsInArabic(plainText(tokens[i + 1])) && !t.hidden) {
-        t.attrSet('lang', 'ar');
-        t.attrSet('dir', 'rtl');
       }
     }
     if (t.type === 'heading_open' && (t.tag === 'h3' || t.tag === 'h4')) markQuestionNumber(state, tokens[i + 1], QUESTION_RE);
@@ -179,7 +211,24 @@ function enrich(state) {
       t.attrJoin('class', 'lead');
     }
   }
+  markDirection(tokens, state.env);
   wrapReveals(state);
+  wrapSections(state);
+}
+
+// Each section is its heading and a body the reader can fold away. One section has nothing to fold
+// for, so the control appears from two on, like the contents.
+function wrapSections(state) {
+  const starts = state.tokens.flatMap((t, i) => (t.type === 'heading_open' && t.tag === 'h2' && t.level === 0 ? [i] : []));
+  const block = (content) => Object.assign(new state.Token('html_block', '', 0), { content });
+  // Last first, so the starts still to come keep their positions.
+  for (const [n, start] of [...starts.entries()].reverse()) {
+    const id = escapeHtml(state.tokens[start].attrGet('id'));
+    const toggle = starts.length < 2 ? '' : `<button type="button" class="section-toggle" data-section-toggle aria-expanded="true" aria-controls="${id}:body" aria-labelledby="${id}" title="Collapse section">${icon('chevron-down')}</button>`;
+    state.tokens.splice(starts[n + 1] ?? state.tokens.length, 0, block('</div>\n'));
+    state.tokens.splice(start + 3, 0, block(`${toggle}</div>\n<div class="section flow" id="${id}:body">\n`));
+    state.tokens.splice(start, 0, block('<div class="section-head">\n'));
+  }
 }
 
 const classOf = (t) => t?.attrGet?.('class') || '';
@@ -210,7 +259,7 @@ function wrapReveals(state) {
   }
   for (const [start, end, kind] of ranges.reverse()) {
     const open = new state.Token('html_block', '', 0);
-    open.content = `<details class="reveal" data-reveal="${kind}" open><summary class="reveal-toggle">Show ${kind}</summary>\n<div class="reveal-content">\n`;
+    open.content = `<details class="reveal" data-reveal="${kind}" open><summary class="reveal-toggle">Show ${kind}</summary>\n<div class="reveal-content flow">\n`;
     const close = new state.Token('html_block', '', 0);
     close.content = '</div>\n</details>\n';
     tokens.splice(end, 0, close);
@@ -219,20 +268,34 @@ function wrapReveals(state) {
   state.env.hasAnswers ||= ranges.length > 0;
 }
 
-// A bullet list whose items all start "a) … d)", "A. … D.", True or False is a set of choices;
-// an item ending in ✓ is the correct one.
-const CHOICE_RE = /^([a-z][).]\s|True\b|False\b)/i;
+// A bullet list whose items all start "a) … d)", "A. … D.", "(A) … (D)" (the key may be bold),
+// True or False is a set of choices; an item ending in ✓ is the correct one. Lowercase brackets,
+// "(a) … (c)", number the parts of one question, so those lists stay lists.
+const CHOICE_KEY = /^(\(?)([a-z])([).])(\s+)/i;
+const isChoice = (text) => /^(?:True|False)\b/i.test(text) || choiceKey(text) !== null;
+
+function choiceKey(text) {
+  const m = text.match(CHOICE_KEY);
+  // "(A)" closes the bracket it opens; "(A." is prose.
+  return m && (!m[1] || (m[3] === ')' && m[2] === m[2].toUpperCase())) ? m : null;
+}
 
 // "A. North" → a key badge "A" and the option text. The punctuation and space stay in the text
 // (visually hidden) so copying and screen readers get the source wording.
 function markChoiceKey(state, inline) {
-  const first = inline?.children?.[0];
-  const m = first?.type === 'text' && first.content.match(/^([a-z])([).])(\s+)/i);
-  if (!m) return;
+  const kids = inline?.children ?? [];
+  const at = kids.findIndex((c) => !(c.type === 'text' && c.content === ''));
+  const bold = kids[at]?.type === 'strong_open' && kids[at + 2]?.type === 'strong_close';
+  const text = bold ? kids[at + 1].content + (kids[at + 3]?.type === 'text' ? kids[at + 3].content : '') : kids[at]?.content;
+  const m = text && choiceKey(text);
+  if (!m || (bold && kids[at + 1].content !== m[0].trimEnd())) return;
+  const hidden = (value) => (value ? `<span class="choice-punct">${value}</span>` : '');
   const key = new state.Token('html_inline', '', 0);
-  key.content = `<span class="choice-key">${m[1]}<span class="choice-punct">${m[2]}${m[3]}</span></span>`;
-  first.content = first.content.slice(m[0].length);
-  inline.children.unshift(key);
+  key.content = `<span class="choice-key">${hidden(m[1])}${m[2]}${hidden(m[3] + m[4])}</span>`;
+  const rest = new state.Token('text', '', 0);
+  rest.content = text.slice(m[0].length);
+  const consumed = bold ? (kids[at + 3]?.type === 'text' ? 4 : 3) : 1;
+  kids.splice(0, at + consumed, key, rest);
 }
 
 function markChoices(state, open) {
@@ -248,13 +311,13 @@ function markChoices(state, open) {
   const texts = items.map((j) =>
     tokens[j + 1]?.type === 'paragraph_open' && tokens[j + 2]?.type === 'inline' ? plainText(tokens[j + 2]).trim() : '');
   let n = 0;
-  while (n < texts.length && CHOICE_RE.test(texts[n])) n++;
+  while (n < texts.length && isChoice(texts[n])) n++;
   if (n < 2) return;
   if (n < items.length) {
     // Options followed, after a blank line, by ordinary bullets: CommonMark joins the two into
     // one list. Split it where the source leaves the blank line so the options read as choices.
     const start = tokens[items[n]].map?.[0];
-    if (start === undefined || state.src.split('\n')[start - 1]?.trim() !== '' || texts.slice(n).some((s) => CHOICE_RE.test(s))) return;
+    if (start === undefined || state.src.split('\n')[start - 1]?.trim() !== '' || texts.slice(n).some(isChoice)) return;
     const close = new state.Token('bullet_list_close', 'ul', -1);
     const reopen = new state.Token('bullet_list_open', 'ul', 1);
     close.markup = reopen.markup = tokens[open].markup;
@@ -267,7 +330,7 @@ function markChoices(state, open) {
   tokens[open].attrJoin('class', 'choices');
   // Options share one column width per question, sized by the longest, so a set of short options
   // sits on one line and longer ones wrap to as many equal columns as fit.
-  const longest = Math.max(...texts.map((x) => x.replace(CORRECT_MARK, '').replace(/^[a-z][).]\s+/i, '').length));
+  const longest = Math.max(...texts.map((x) => x.replace(CORRECT_MARK, '').replace(CHOICE_KEY, '').length));
   tokens[open].attrSet('style', `--choice-min:${Math.min(26, Math.max(7, 3.6 + longest * 0.4)).toFixed(1)}em`);
   if (texts.some((x) => CORRECT_MARK.test(x))) {
     tokens[open].attrSet('data-answer', '');
@@ -292,36 +355,37 @@ function markChoices(state, open) {
   });
 }
 
-export async function createRenderer({ figures, mathBreaks = { display: [], inline: [] } }) {
+export async function createRenderer({ figures, mathBreaks = { display: [], inline: [] }, language = 'en', direction = 'ltr' }) {
   const listing = await createCodeRenderer();
   const md = new MarkdownIt({ html: false, linkify: false, typographer: false, breaks: false });
   installMath(md, mathBreaks);
   md.core.ruler.after('inline', 'enrich', enrich);
-  md.renderer.rules.text = (tokens, index) => escapeHtml(tokens[index].content)
-    .replace(QUANTITY, (quantity) => `<span class="qty">${quantity}</span>`)
-    .replace(/\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*(?:[ \u00a0]+\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*)*/gu,
-      (run) => `<bdi lang="ar" dir="rtl">${run}</bdi>`);
+  md.renderer.rules.text = (tokens, index, _options, env) => {
+    const html = escapeHtml(tokens[index].content).replace(QUANTITY, (quantity) => `<span class="qty">${quantity}</span>`);
+    return env.direction === 'rtl' ? html : html.replace(ARABIC_RUN, (run) => `<bdi lang="ar" dir="rtl">${run}</bdi>`);
+  };
 
   md.renderer.rules.code_inline = (tokens, idx) => `<code translate="no">${escapeHtml(tokens[idx].content)}</code>`;
   md.renderer.rules.figure = (tokens, idx, _o, env) => `${env.figureHtml.get(idx)}\n`;
-  md.renderer.rules.table_open = () => '<div class="table-scroll"><table>\n';
+  md.renderer.rules.table_open = (tokens, idx, _o, _env, self) => `<div class="table-scroll"><table${self.renderAttrs(tokens[idx])}>\n`;
   md.renderer.rules.table_close = () => '</table></div>\n';
   md.renderer.rules.fence = (tokens, idx, _o, env) => {
     const lang = tokens[idx].info.trim().toLowerCase();
     if (lang === 'mermaid') return `${env.figureHtml.get(idx)}\n`;
-    return listing(tokens[idx].content.replace(/\n$/, ''), lang, env.codeSurface);
+    return listing(tokens[idx].content.replace(/\n$/, ''), lang);
   };
 
   /** Render one Markdown document. The collection accent tints Mermaid diagrams. */
-  return async function render({ markdown, srcPath, sourceRoot, accent, codeSurface }) {
+  return async function render({ markdown, srcPath, sourceRoot, accent }) {
     const env = {
       srcPath,
       mdDir: path.dirname(srcPath),
       sourceRoot,
       heading: '',
+      language,
+      direction,
       hasMath: false,
       hasAnswers: false,
-      codeSurface,
       figureHtml: new Map(),
     };
     const tokens = md.parse(markdown, env);
@@ -363,8 +427,13 @@ export async function createRenderer({ figures, mathBreaks = { display: [], inli
       code: Math.max(0, ...[...html.matchAll(/--code-ch:(\d+)/g)].map((m) => Number(m[1]))),
       table: Math.max(0, ...tableEms),
     };
-    const contents = [...html.matchAll(/<h2 id="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g)]
-      .map((m) => ({ id: m[1], html: m[2].replace(/<\/?a\b[^>]*>/g, '') }));
+    // Sections with their subsections, for the contents.
+    const contents = [];
+    for (const [, tag, id, text] of html.matchAll(/<(h2|h3) id="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)) {
+      const entry = { id, html: text.replace(/<\/?a\b[^>]*>/g, ''), children: [] };
+      if (tag === 'h2') contents.push(entry);
+      else contents.at(-1)?.children.push(entry);
+    }
     return {
       heading: env.heading, html, contents, layout, hasMath: env.hasMath, hasAnswers: env.hasAnswers,
       hasArabic: hasArabic(markdown), hasFigures: number > 0,

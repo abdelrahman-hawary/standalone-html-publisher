@@ -1,4 +1,4 @@
-// ---------------------------------------------------------------- browser checks
+// Checks that run inside the staged page: content, fonts, layout, contrast and interaction.
 
 export async function readPage(page) {
   return page.evaluate(() => {
@@ -100,7 +100,7 @@ export async function layoutMetrics(page, theme, scale) {
   await frames(page);
   return page.evaluate(() => {
     const vw = window.innerWidth;
-    const bar = document.querySelector('.bar-glass');
+    const bar = document.querySelector('.bar-inner');
     const buttons = [...document.querySelectorAll('.bar button, .bar a')].filter((b) => b.offsetParent !== null);
     const over = [...document.querySelectorAll('.math')].filter((m) => m.clientWidth > 0 && m.scrollWidth > m.clientWidth + 1);
     const pans = [...document.querySelectorAll('.math, .code-body, .table-scroll, .figure-frame, .doc :not(.math) > .katex')]
@@ -134,31 +134,41 @@ export async function layoutMetrics(page, theme, scale) {
   });
 }
 
-export async function codeChecks(page, theme) {
+/** Contrast of every distinct text and background pair the page paints, and ligatures in code. */
+export async function contrastCheck(page, theme) {
   await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
   return page.evaluate(() => {
-    const lum = (c) => {
-      const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => {
-        const x = Number(v) / 255;
-        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    const canvas = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+    // Paint the stack of backgrounds, then the color, and read the composited pixel.
+    const paint = (colors) => {
+      canvas.clearRect(0, 0, 1, 1);
+      for (const color of colors) {
+        canvas.fillStyle = color;
+        canvas.fillRect(0, 0, 1, 1);
+      }
+      const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
       });
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
-    const ratio = (a, b) => {
-      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-      return (hi + 0.05) / (lo + 0.05);
-    };
-    const ligatures = [...document.querySelectorAll('.doc code, .code pre')].filter((el) => getComputedStyle(el).fontVariantLigatures !== 'none').length;
+    const pairs = new Map();
+    for (const el of document.querySelectorAll('.bar *, .toc *, .sheet *')) {
+      if (el.closest('svg, .katex-mathml, .visually-hidden') || !el.checkVisibility()) continue;
+      if (![...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) continue;
+      const stack = [];
+      for (let at = el; at; at = at.parentElement) stack.unshift(getComputedStyle(at).backgroundColor);
+      const key = `${stack.join()}|${getComputedStyle(el).color}`;
+      if (!pairs.has(key)) pairs.set(key, { stack, color: getComputedStyle(el).color, text: el.textContent.trim().slice(0, 24) });
+    }
     let worst = Infinity;
     let sample = '';
-    for (const frame of document.querySelectorAll('.code')) {
-      const bg = getComputedStyle(frame).backgroundColor;
-      for (const span of frame.querySelectorAll('.shiki span')) {
-        if (!span.textContent.trim()) continue;
-        const r = ratio(getComputedStyle(span).color, bg);
-        if (r < worst) [worst, sample] = [r, `${span.textContent.trim().slice(0, 20)} ${getComputedStyle(span).color}`];
-      }
+    for (const { stack, color, text } of pairs.values()) {
+      const [hi, lo] = [paint(stack), paint([...stack, color])].sort((x, y) => y - x);
+      const ratio = (hi + 0.05) / (lo + 0.05);
+      if (ratio < worst) [worst, sample] = [ratio, `"${text}" ${color}`];
     }
+    const ligatures = [...document.querySelectorAll('.doc code, .code pre')].filter((el) => getComputedStyle(el).fontVariantLigatures !== 'none').length;
     return { ligatures, worst, sample };
   });
 }
@@ -176,7 +186,7 @@ export async function textSpacingCheck(page) {
       if (el.clientWidth <= 1) continue; // visually hidden text
       if ((cs.overflowY === 'hidden' || cs.overflowY === 'clip') && el.scrollHeight > el.clientHeight + 1) clipped.push(el.textContent.trim().slice(0, 40));
     }
-    const bar = document.querySelector('.bar-glass');
+    const bar = document.querySelector('.bar-inner');
     const result = {
       pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
       barOverflow: bar.scrollWidth - bar.clientWidth,
@@ -238,7 +248,8 @@ export async function viewerCheck(page) {
   await page.keyboard.press('ArrowDown');
   const panned = await state();
   if (panned.transform === zoomed.transform) problems.push('arrow keys did not pan');
-  await page.click('[data-pan="left"]');
+  // A tall figure can still fit across the stage, where only the vertical buttons are enabled.
+  await page.click('[data-pan]:not([aria-disabled="true"])');
   const clicked = await state();
   if (clicked.transform === panned.transform) problems.push('the pan button did not move the figure');
   const box = await page.locator('.viewer-stage').boundingBox();
@@ -265,6 +276,82 @@ export async function viewerCheck(page) {
   const closed = await state();
   if (closed.open) problems.push('Escape did not close it');
   if (!closed.focus.includes('expand-figure')) problems.push('focus did not return to the Expand figure button');
+  return problems;
+}
+
+/** Let running transitions and animations finish. */
+async function settled(page) {
+  await frames(page);
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter((a) => a.effect.getComputedTiming().iterations !== Infinity)
+    .map((a) => a.finished.catch(() => {}))));
+  await frames(page);
+}
+
+/**
+ * Sections fold from the keyboard, one by one and all together, keep the page's width, open again
+ * for a link into them, and always print.
+ */
+async function foldCheck(page) {
+  const problems = [];
+  const state = () => page.evaluate(() => {
+    const bodies = [...document.querySelectorAll('.doc .section')];
+    const toggles = [...document.querySelectorAll('[data-section-toggle]')];
+    const content = (body) => [...body.children].some((el) => el.checkVisibility({ contentVisibilityAuto: true }) && el.getBoundingClientRect().height > 0);
+    return {
+      sections: bodies.length,
+      shown: bodies.filter(content).length,
+      expanded: toggles.filter((t) => t.getAttribute('aria-expanded') === 'true').length,
+      toggles: toggles.length,
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    };
+  });
+  const start = await state();
+  if (start.toggles !== start.sections || start.shown !== start.expanded || start.shown !== start.sections) {
+    return [`sections do not start open: ${JSON.stringify(start)}`];
+  }
+  await page.focus('[data-section-toggle]');
+  await page.keyboard.press('Enter');
+  await settled(page);
+  const one = await state();
+  const focusKept = await page.evaluate(() => document.activeElement.hasAttribute('data-section-toggle'));
+  if (one.shown !== start.shown - 1 || one.expanded !== one.shown || one.overflow || !focusKept) problems.push(`folding one section: ${JSON.stringify({ ...one, focusKept })}`);
+
+  const pressFoldAll = async () => {
+    await page.click('[data-contents]');
+    await page.click('[data-fold-all]');
+    await page.keyboard.press('Escape');
+    await settled(page);
+  };
+  await pressFoldAll();
+  const folded = await state();
+  if (folded.shown || folded.expanded || folded.overflow) problems.push(`folding every section: ${JSON.stringify(folded)}`);
+  await page.emulateMedia({ media: 'print' });
+  await frames(page);
+  const printed = await state();
+  if (printed.shown !== printed.sections) problems.push(`folded sections are missing from print: ${JSON.stringify(printed)}`);
+  await page.emulateMedia({ media: 'screen' });
+  await frames(page);
+
+  // A link to something inside a folded section opens that section and lands on it.
+  const target = await page.evaluate(() => {
+    const el = [...document.querySelectorAll('.doc .section [id]')].find((e) => /^H[3-6]$/.test(e.tagName));
+    if (el) location.hash = encodeURIComponent(el.id);
+    return el?.id;
+  });
+  if (target) {
+    await settled(page);
+    const landed = await page.evaluate((id) => {
+      const r = document.getElementById(id).getBoundingClientRect();
+      return { height: r.height, top: Math.round(r.top), view: innerHeight, open: document.querySelectorAll('[data-section-toggle][aria-expanded="true"]').length };
+    }, target);
+    if (!landed.height || landed.top < 0 || landed.top >= landed.view || landed.open !== 1) problems.push(`link into a folded section: ${JSON.stringify(landed)}`);
+    await page.evaluate(() => history.replaceState(null, '', location.pathname));
+    await pressFoldAll(); // one section is open, so this folds it again
+  }
+  await pressFoldAll();
+  const restored = await state();
+  if (restored.shown !== restored.sections || restored.expanded !== restored.sections) problems.push(`opening every section: ${JSON.stringify(restored)}`);
   return problems;
 }
 
@@ -319,6 +406,7 @@ export async function readerChecks(page, dom) {
 
   // The compact contents popover moves focus inside and returns it on Escape.
   const sections = await page.evaluate(() => document.querySelectorAll('.doc h2[id]').length);
+  const subsections = await page.evaluate(() => document.querySelectorAll('.doc .section h3[id]').length);
   const hasToc = await page.evaluate(() => !!document.querySelector('[data-contents]'));
   if (sections >= 2 && !hasToc) problems.push('no contents control');
   if (hasToc) {
@@ -327,11 +415,39 @@ export async function readerChecks(page, dom) {
     const docked = await page.evaluate(() => {
       const nav = document.getElementById('contents');
       const box = nav.getBoundingClientRect();
-      return !nav.hasAttribute('popover') && box.width > 0 && box.left >= 0 &&
-        box.right <= document.querySelector('.sheet').getBoundingClientRect().left &&
-        nav.querySelectorAll('a').length === document.querySelectorAll('.doc h2[id]').length;
+      const sheet = document.querySelector('.sheet').getBoundingClientRect();
+      return !nav.hasAttribute('popover') && box.width > 0 && box.left >= 0 && box.right <= innerWidth &&
+        (box.right <= sheet.left || box.left >= sheet.right) &&
+        nav.querySelectorAll('a').length === document.querySelectorAll('.doc :is(h2, h3)[id]').length;
     });
     if (!docked) problems.push('desktop contents do not fit beside the document');
+
+    // Put away, the contents leave the sheet centred; the choice is kept and can be undone.
+    const sideBySide = () => page.evaluate(() => {
+      const nav = document.getElementById('contents').getBoundingClientRect();
+      const sheet = document.querySelector('.sheet').getBoundingClientRect();
+      const bar = document.querySelector('.bar').getBoundingClientRect();
+      return {
+        contents: nav.width > 0,
+        expanded: document.querySelector('[data-contents]').getAttribute('aria-expanded'),
+        centred: Math.abs(sheet.left + sheet.right - document.documentElement.clientWidth) < 2,
+        aligned: Math.abs(bar.left - sheet.left) < 1 && Math.abs(bar.right - sheet.right) < 1,
+        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    });
+    await page.click('[data-contents]');
+    await settled(page);
+    const away = await sideBySide();
+    await page.reload();
+    await page.evaluate(() => document.fonts.ready);
+    const stillAway = await sideBySide();
+    await page.click('[data-contents]');
+    await settled(page);
+    const back = await sideBySide();
+    if ([away, stillAway].some((s) => s.contents || s.expanded !== 'false' || !s.centred || !s.aligned || s.overflow) ||
+      !back.contents || back.expanded !== 'true' || !back.aligned || back.overflow) {
+      problems.push(`hiding the contents: ${JSON.stringify({ away, stillAway, back })}`);
+    }
     await page.setViewportSize({ width: 1280, height: 860 });
     await frames(page);
     await page.focus('[data-contents]');
@@ -348,7 +464,7 @@ export async function readerChecks(page, dom) {
         expanded: document.querySelector('[data-contents]').getAttribute('aria-expanded'),
       };
     });
-    if (!opened.open || !opened.focus || opened.items !== sections || !opened.inside || opened.expanded !== 'true') {
+    if (!opened.open || !opened.focus || opened.items !== sections + subsections || !opened.inside || opened.expanded !== 'true') {
       problems.push(`contents: ${JSON.stringify(opened)}`);
     }
     await page.keyboard.press('Escape');
@@ -359,7 +475,7 @@ export async function readerChecks(page, dom) {
     }));
     if (closed.open || !closed.back) problems.push(`contents did not close cleanly: ${JSON.stringify(closed)}`);
     await page.click('[data-contents]');
-    await page.click('#contents li:last-child a');
+    await page.click('#contents .toc-list > li:last-child a');
     await frames(page);
     // WebKit can deliver the scroll event a few frames late; give the running title time to follow.
     await page.waitForFunction(() => {
@@ -382,6 +498,7 @@ export async function readerChecks(page, dom) {
       problems.push(`contents link: ${JSON.stringify(jumped)}`);
     }
     await page.evaluate(() => history.replaceState(null, '', location.pathname));
+    problems.push(...await foldCheck(page));
   }
 
   // The running head slides away while reading down, returns on the way up and for focus.
@@ -406,9 +523,12 @@ export async function readerChecks(page, dom) {
     await scrollTo(900);
     const back = await barAt(true);
     await scrollTo(1300);
-    await page.focus('[data-settings-open]');
+    const before = await page.evaluate(() => window.scrollY);
+    await page.evaluate(() => document.querySelector('[data-settings-open]').focus());
     await frames(page);
     const focused = await barAt(true);
+    const moved = await page.evaluate((y) => window.scrollY - y, before);
+    if (moved) problems.push(`focusing the toolbar scrolls the page by ${moved}px`);
     await page.evaluate(() => document.activeElement.blur());
     if (!away || !focused || !back) problems.push(`running head: away=${away} focus=${focused} up=${back}`);
     await page.evaluate(() => window.scrollTo(0, 0));

@@ -148,7 +148,7 @@ function createViewer($, $all) {
     if (!graphic) return;
     var copyNode = graphic.cloneNode(true);
     kind = graphic.localName === 'img' ? 'img' : 'svg';
-    canvas.removeAttribute('data-kind');
+    canvas.setAttribute('data-kind', figure.dataset.kind);
     canvas.style.fontSize = '';
     if (kind === 'svg') {
       w = graphic.viewBox.baseVal.width;

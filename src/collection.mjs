@@ -105,7 +105,9 @@ export function parseHeading(h1, doc, pattern) {
   if (!match?.groups?.title || match[0] !== h1) {
     throw new Error(`Heading does not match the configured format in ${doc.srcPath}`);
   }
-  const { code = '', title, subtitle = '', label = '' } = match.groups;
+  const { code = '', subtitle = '', label = '' } = match.groups;
+  // "BS202 · Chapter 04 — …": a separator the pattern left in front is not part of the title.
+  const title = match.groups.title.replace(/^(?:[·•|:–—]\s+)+/, '');
   if (code && code !== doc.collection.code) throw new Error(`Wrong collection code in ${doc.srcPath}`);
   const words = (value) => value.match(/[\p{L}\p{M}\p{N}]+/gu)?.join(' ') ?? '';
   if (words([code, label, title, subtitle].join(' ')) !== words(h1)) {

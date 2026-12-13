@@ -1,0 +1,57 @@
+/* Design tokens that do not depend on color: type, space, radii, elevation and motion. Color roles
+   (--page, --ink, --heading, --accent, …) are generated and contrast-checked per collection in
+   src/render/theme.mjs. On screen the reader is dark unless the light theme is chosen; print always
+   uses light. */
+
+:root {
+  --scale: 1;
+
+  /* Source Serif 4 carries reading; Inter carries the interface and labels. */
+  --sans: 'Inter', 'Notes Symbols', 'Vazirmatn', system-ui, sans-serif;
+  --serif: 'Source Serif 4', 'Inter', 'Notes Symbols', 'Vazirmatn', Georgia, serif;
+  --mono: 'JetBrains Mono', 'Notes Mono Fallback', 'Vazirmatn', ui-monospace, monospace;
+
+  /* The reading unit grows with the viewport (reading distance) and with the reader's text size:
+     17px on a phone, about 19.5px on a laptop, 22px on a large monitor. */
+  --u: calc(clamp(1.0625rem, 0.96rem + 0.29vw, 1.375rem) * var(--scale));
+  --measure: calc(var(--u) * 34);
+  --hang: calc(var(--u) * 3.25);
+
+  /* Space around and inside the reading sheet. */
+  --edge: clamp(0.75rem, 0.2rem + 2.4vw, 2.75rem);
+  --pad: clamp(1.15rem, 0.4rem + 3.4vw, 4.25rem);
+  --bar-h: 3.25rem;
+  --bar-clearance: calc(var(--bar-h) + 1.75rem); /* where a heading lands after a jump */
+
+  --r-panel: 0.75rem;
+  --r-control: 0.5rem;
+
+  --fast: 0.16s;
+  --slow: 0.28s;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --hover: color-mix(in oklab, var(--ink) 8%, transparent);
+  --float-shadow: 0 18px 44px -18px rgb(24 30 56 / 0.32);
+  --scrim: rgb(226 230 240 / 0.97);
+
+  color-scheme: light;
+  --figure-blend: normal;
+  --diagram-plate: var(--plate);
+  --diagram-filter: none;
+  --diagram-blend: normal;
+}
+
+/* Figures drawn for white paper keep their colors on a soft plate: multiplying turns their white
+   background into the plate. Diagrams the publisher draws itself are inverted with their hues kept,
+   and screening drops their black background into the well. */
+@media screen {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --float-shadow: 0 12px 32px -14px rgb(0 0 0 / 0.7);
+    --scrim: rgb(0 0 0 / 0.95);
+    --figure-blend: multiply;
+    --diagram-plate: var(--well);
+    --diagram-filter: invert(1) hue-rotate(180deg);
+    --diagram-blend: screen;
+  }
+}

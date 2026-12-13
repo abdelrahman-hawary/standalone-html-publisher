@@ -5,9 +5,10 @@ import { discoverDocuments, parseHeading, selectDocuments, sourceFiles, checkOut
 import { loadFonts } from './render/fonts.mjs';
 import { FigureRenderer } from './render/figures.mjs';
 import { createRenderer } from './render/markdown.mjs';
+import { hasArabic } from './render/html.mjs';
 import { renderPage } from './render/page.mjs';
 import { collectionTheme } from './render/theme.mjs';
-import { inputDigest, writeFiles, writeManifest, inventory, MANIFEST } from './stage.mjs';
+import { inputDigest, writeBuildFiles, writeManifest, MANIFEST } from './stage.mjs';
 import { GENERATOR } from './version.mjs';
 
 /** Split Markdown into prose and code (fenced blocks and inline spans), which use different fonts. */
@@ -57,7 +58,7 @@ export async function build(config, options = {}) {
   const outputs = [];
   let bytes = 0;
   try {
-    const render = await createRenderer({ figures, mathBreaks: config.mathBreaks });
+    const render = await createRenderer({ figures, mathBreaks: config.mathBreaks, language: config.language, direction: config.direction });
     for (const doc of targets) {
       const theme = collectionTheme(doc.collection);
       let page;
@@ -67,13 +68,16 @@ export async function build(config, options = {}) {
           srcPath: doc.srcPath,
           sourceRoot: doc.sourceRoot,
           accent: doc.collection.accent.light,
-          codeSurface: theme.codeSurface,
         });
       } catch (error) {
         throw new Error(`${path.relative(config.root, doc.srcPath)}: ${error.message}`, { cause: error });
       }
       const heading = parseHeading(page.heading, doc, config.headingPattern);
-      const html = renderPage({ collection: doc.collection, config, heading, page, ...fonts.forPage(page), theme, generator: GENERATOR });
+      const usesArabic = page.hasArabic || hasArabic(config.attribution + doc.collection.code + doc.collection.title);
+      const html = renderPage({
+        collection: doc.collection, config, heading, page, theme, generator: GENERATOR,
+        ...fonts.forPage({ ...page, hasArabic: usesArabic, hasItalic: Boolean(heading.subtitle) || page.html.includes('<em>') }),
+      });
       bytes += Buffer.byteLength(html);
       outputs.push([doc.outRel, html]);
       console.log(`  ${doc.outRel}  ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB`);
@@ -82,12 +86,7 @@ export async function build(config, options = {}) {
     await figures.close();
   }
   if (inputDigest(config) !== inputs) throw new Error('Sources changed during rendering. Run the build again.');
-  writeFiles(config.stage, outputs);
-  // A full build owns the stage: HTML without a source is removed, so the stage mirrors the corpus.
-  if (full) {
-    const [unexpected] = inventory(config, config.stage, new Set(corpus.map((doc) => doc.outRel)));
-    for (const relative of unexpected) fs.rmSync(path.join(config.stage, relative));
-  }
+  writeBuildFiles(config, outputs, full);
   const manifest = writeManifest(config, corpus, { generator: GENERATOR, inputs, partial: targets.length !== corpus.length });
   console.log(`\n${targets.length} document(s), ${(bytes / 1048576).toFixed(1)} MB`);
   console.log(manifest.complete

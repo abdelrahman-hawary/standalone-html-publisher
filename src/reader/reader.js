@@ -5,6 +5,7 @@
   var THEME_KEY = settingsKey + '-theme';
   var SCALE_KEY = settingsKey + '-scale';
   var ANSWERS_KEY = settingsKey + '-answers';
+  var CONTENTS_KEY = settingsKey + '-contents';
   var SCALES = [80, 90, 100, 110, 120, 135, 150];
 
   root.setAttribute('data-reader', '');
@@ -19,10 +20,17 @@
 
   function save(key, value) {
     try {
-      if (value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, String(value));
+      localStorage.setItem(key, String(value));
     } catch (e) {
       /* Storage can be unavailable for file:// pages; the choice then lasts for this visit. */
+    }
+  }
+
+  function saved(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch (e) {
+      return null;
     }
   }
 
@@ -31,13 +39,71 @@
     if (status) status.textContent = text;
   }
 
-  // Theme: Auto follows the system; Light and Dark are kept across visits ----------------------
+  // Interface labels are English in every document.
+  if (!/^en\b/i.test(root.lang)) {
+    $all('button, summary, .skip, .pop-title, .pop-meta, .figure-pan-hint').forEach(function (el) {
+      el.lang = 'en';
+    });
+  }
 
-  var systemDark = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+  // Changes to what is shown ---------------------------------------------------------------------
+
+  var reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+  // Cross-fade a change where the browser can and the reader accepts motion.
+  function smoothly(change) {
+    if (!document.startViewTransition || reducedMotion.matches) return change();
+    var transition = document.startViewTransition(change);
+    // A second change skips the first animation; both changes still apply.
+    transition.ready.catch(function () {});
+  }
+
+  // Lay out again around the line being read, so showing, hiding or resizing things above it never
+  // moves the reader to another place.
+  function keepPlace(change) {
+    if (window.scrollY <= 0) {
+      change();
+      return measure();
+    }
+    var line = readingLine();
+    var blocks = $all('.doc :is(h2, h3, h4, p, li, .math, .code, .figure, .table-scroll)');
+    var at = blocks.findIndex(function (el) {
+      return el.getBoundingClientRect().bottom > line;
+    });
+    var anchor = blocks[at];
+    var top = anchor ? anchor.getBoundingClientRect().top : 0;
+    root.style.overflowAnchor = 'none';
+    change();
+    measure();
+    if (anchor) {
+      if (!isShown(anchor)) {
+        // The line itself is now hidden: go to the heading it was folded under, or to what follows.
+        var body = anchor.closest('.section[hidden]');
+        anchor = body ? body.previousElementSibling : blocks.slice(at).find(isShown);
+        top = line;
+      }
+      if (anchor) window.scrollBy({ top: anchor.getBoundingClientRect().top - top, behavior: 'instant' });
+    }
+    lastY = window.scrollY;
+    requestAnimationFrame(function () {
+      root.style.overflowAnchor = '';
+    });
+  }
+
+  function readingLine() {
+    return (parseFloat(getComputedStyle(root).scrollPaddingTop) || 0) + 8;
+  }
+
+  function isShown(el) {
+    return el.getClientRects().length > 0 && !el.closest('.section[hidden], details:not([open]) > .reveal-content');
+  }
+
+  // Theme: Dark unless the reader chose Light, or Auto to follow the system ----------------------
+
+  var systemDark = matchMedia('(prefers-color-scheme: dark)');
 
   function applyTheme(pref, persist) {
-    if (pref !== 'light' && pref !== 'dark') pref = 'auto';
-    var theme = pref === 'auto' ? (systemDark && systemDark.matches ? 'dark' : 'light') : pref;
+    var theme = pref === 'auto' ? (systemDark.matches ? 'dark' : 'light') : pref;
     root.setAttribute('data-theme-pref', pref);
     root.setAttribute('data-theme', theme);
     $all('[data-theme-choice]').forEach(function (input) {
@@ -46,18 +112,14 @@
     var meta = $('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', meta.getAttribute('data-' + theme));
     if (persist) {
-      save(THEME_KEY, pref === 'auto' ? null : pref);
+      save(THEME_KEY, pref);
       announce('Theme: ' + pref);
     }
   }
 
-  if (systemDark) {
-    var onSystem = function () {
-      if (root.getAttribute('data-theme-pref') === 'auto') applyTheme('auto', false);
-    };
-    if (systemDark.addEventListener) systemDark.addEventListener('change', onSystem);
-    else if (systemDark.addListener) systemDark.addListener(onSystem);
-  }
+  systemDark.addEventListener('change', function () {
+    if (root.getAttribute('data-theme-pref') === 'auto') applyTheme('auto', false);
+  });
 
   // Text size ------------------------------------------------------------------------------------
 
@@ -100,15 +162,30 @@
   // An equation only slightly too wide is set up to 12% smaller to fit; beyond that it pans and
   // offers the inspector.
   var MIN_FIT = 0.88;
-  var INSPECT_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  function inspectorOf(el) {
+    var next = el.nextElementSibling;
+    return next && next.classList.contains('math-inspect') ? next : null;
+  }
 
   function markOverflow() {
-    $all(PANNABLE).forEach(function (el) {
-      var tex = el.classList.contains('math') ? el.querySelector(':scope > .katex') : null;
-      var inspect = tex && el.nextElementSibling && el.nextElementSibling.classList.contains('math-inspect') ? el.nextElementSibling : null;
+    var blocks = $all(PANNABLE).filter(function (el) {
+      return !el.closest('.section[hidden]');
+    });
+    // Undo every earlier fit, then measure every block: alternating would lay the page out each time.
+    blocks.forEach(function (el) {
+      var tex = el.querySelector(':scope > .katex[style]');
       if (tex) tex.style.fontSize = '';
+      var inspect = inspectorOf(el);
       if (inspect) inspect.hidden = true;
-      var over = el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1;
+    });
+    var wide = new Set(blocks.filter(function (el) {
+      return el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1;
+    }));
+    blocks.forEach(function (el) {
+      var over = wide.has(el);
+      var tex = over && el.classList.contains('math') ? el.querySelector(':scope > .katex') : null;
+      var inspect = inspectorOf(el);
       if (over && tex) {
         var cs = getComputedStyle(el);
         var pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
@@ -125,12 +202,8 @@
       }
       if (over && tex && viewer.available) {
         if (!inspect) {
-          inspect = document.createElement('button');
-          inspect.type = 'button';
-          inspect.className = 'math-inspect';
-          inspect.setAttribute('data-inspect-math', '');
-          inspect.setAttribute('aria-haspopup', 'dialog');
-          inspect.innerHTML = INSPECT_ICON + '<span>Inspect equation</span>';
+          inspect = $('[data-inspect-template]').content.firstElementChild.cloneNode(true);
+          if (!/^en\b/i.test(root.lang)) inspect.lang = 'en';
           el.parentNode.insertBefore(inspect, el.nextSibling);
         }
         inspect.hidden = false;
@@ -153,18 +226,22 @@
     });
   }
 
+  function measure() {
+    markOverflow();
+    indexHeadings();
+    var pop = $('.pop:popover-open');
+    if (pop) positionPopover(pop);
+    if (viewer.open) viewer.refit();
+    onScroll();
+  }
+
   var pending = false;
   function relayout() {
     if (pending) return;
     pending = true;
     requestAnimationFrame(function () {
       pending = false;
-      markOverflow();
-      indexSections();
-      var pop = $('.pop:popover-open');
-      if (pop) positionPopover(pop);
-      if (viewer.open) viewer.refit();
-      onScroll();
+      measure();
     });
   }
 
@@ -191,11 +268,24 @@
       area.style.opacity = '0';
       document.body.appendChild(area);
       area.select();
+      var copied = false;
       try {
-        if (document.execCommand('copy')) done();
+        copied = document.execCommand('copy');
+      } catch {
+        // Local file viewers may block both clipboard APIs.
       } finally {
-        document.body.removeChild(area);
+        area.remove();
+        button.focus({ preventScroll: true });
       }
+      if (copied) return done();
+      var range = document.createRange();
+      range.selectNodeContents(code);
+      var selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      label.textContent = 'Selected';
+      announce('Clipboard unavailable. Code selected. Use the Copy command.');
+      setTimeout(function () { label.textContent = 'Copy'; }, 2500);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done, fallback);
@@ -244,7 +334,62 @@
     relayout();
   }
 
-  // Printing always includes every answer.
+  // Sections: each folds under its heading ------------------------------------------------------
+
+  var sectionToggles = $all('[data-section-toggle]');
+  var foldAll = $('[data-fold-all]');
+
+  function isFolded(toggle) {
+    return toggle.getAttribute('aria-expanded') === 'false';
+  }
+
+  // A folded section stays findable: the browser's own search can open it (see beforematch).
+  function fold(toggle, folded) {
+    var body = document.getElementById(toggle.getAttribute('aria-controls'));
+    toggle.setAttribute('aria-expanded', String(!folded));
+    toggle.title = folded ? 'Expand section' : 'Collapse section';
+    if (folded) body.setAttribute('hidden', 'until-found');
+    else body.removeAttribute('hidden');
+  }
+
+  function updateFoldAll() {
+    var all = sectionToggles.every(isFolded);
+    var label = all ? 'Expand all sections' : 'Collapse all sections';
+    foldAll.toggleAttribute('data-folded', all);
+    foldAll.setAttribute('aria-label', label);
+    foldAll.title = label;
+  }
+
+  function unfoldAround(target) {
+    if (!target) return false;
+    var body = target.matches('.section-head > h2')
+      ? target.parentElement.nextElementSibling
+      : target.closest('.section[hidden]');
+    if (!body || !body.hasAttribute('hidden')) return false;
+    fold($('[data-section-toggle]', body.previousElementSibling), false);
+    updateFoldAll();
+    measure();
+    return true;
+  }
+
+  document.addEventListener('beforematch', function (event) {
+    unfoldAround(event.target);
+  });
+
+  function hashTarget() {
+    try {
+      return document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  window.addEventListener('hashchange', function () {
+    var target = hashTarget();
+    if (unfoldAround(target)) target.scrollIntoView({ block: 'start' });
+  });
+
+  // Printing always includes every answer; the print styles include every section.
   window.addEventListener('beforeprint', function () {
     root.setAttribute('data-printing', '');
     reveals.forEach(function (d) {
@@ -266,67 +411,91 @@
   var bar = $('.bar');
   var barTitle = $('[data-bar-title]');
   var progress = $('[data-progress]');
-  var sections = $all('.doc h2[id]');
   var lastY = window.scrollY;
 
   var toc = $('#contents');
-  var links = toc ? $all('.toc-list > li > a', toc) : [];
+  var links = new Map($all('.toc-list a').map(function (link) {
+    return [decodeURIComponent(link.getAttribute('href').slice(1)), link];
+  }));
   var activeLink = null;
   var percent = $('[data-percent]');
-  var visibleSections = [];
 
-  function indexSections() {
-    visibleSections = sections.map(function (heading, index) {
-      return { heading: heading, link: links[index] };
-    }).filter(function (item) {
-      return item.heading.getClientRects().length;
+  // Every heading in page order, with the section it belongs to and its entry in the contents.
+  var section = null;
+  var headings = $all('.doc :is(h2, h3)[id]').map(function (el) {
+    var entry = { el: el, link: links.get(el.id), section: section };
+    if (el.localName === 'h2') entry.section = section = entry;
+    return entry;
+  });
+  var shownHeadings = [];
+
+  function indexHeadings() {
+    shownHeadings = headings.filter(function (entry) {
+      return isShown(entry.el);
     });
   }
 
-  // Section positions change with text size and media. Read only log2(n) live positions per frame.
-  function currentSection(atEnd) {
+  // Heading positions change with text size and media. Read only log2(n) live positions per frame.
+  function currentHeading(atEnd) {
     if (atEnd) {
       // Several short sections can share the same final scroll position.
-      var focused = document.activeElement;
-      if (focused && focused.matches('.doc h2[id]:focus')) {
-        var rect = focused.getBoundingClientRect();
-        if (rect.top >= 0 && rect.bottom <= innerHeight) {
-          return visibleSections.find(function (item) { return item.heading === focused; });
-        }
-      }
-      return visibleSections[visibleSections.length - 1];
+      var focused = shownHeadings.find(function (entry) { return entry.el === document.activeElement; });
+      var rect = focused && focused.el.getBoundingClientRect();
+      if (rect && rect.top >= 0 && rect.bottom <= innerHeight) return focused;
+      return shownHeadings[shownHeadings.length - 1];
     }
-    var line = (parseFloat(getComputedStyle(root).scrollPaddingTop) || 0) + 8;
+    var line = readingLine();
     var low = 0;
-    var high = visibleSections.length;
+    var high = shownHeadings.length;
     while (low < high) {
       var mid = (low + high) >>> 1;
-      if (visibleSections[mid].heading.getBoundingClientRect().top <= line) low = mid + 1;
+      if (shownHeadings[mid].el.getBoundingClientRect().top <= line) low = mid + 1;
       else high = mid;
     }
-    return visibleSections[low - 1];
+    return shownHeadings[low - 1];
   }
 
-  function markSection(item) {
-    var link = item && item.link;
+  // The contents open the branch being read and close it afterwards. A branch the reader opened or
+  // closed stays as they left it.
+  var followed = null;
+  function followBranch(link) {
+    var toggle = link && $('[data-toc-toggle]', link.parentNode);
+    if (toggle === followed) return;
+    if (followed && !followed.hasAttribute('data-chosen') && !followed.closest('li').contains(document.activeElement)) {
+      followed.setAttribute('aria-expanded', 'false');
+    }
+    followed = toggle;
+    if (toggle && !toggle.hasAttribute('data-chosen')) toggle.setAttribute('aria-expanded', 'true');
+  }
+
+  function showActiveLink() {
+    if (!activeLink || toc.hasAttribute('popover') || toc.contains(document.activeElement)) return;
+    var offset = activeLink.getBoundingClientRect().top - toc.getBoundingClientRect().top;
+    if (offset < 50 || offset + activeLink.offsetHeight > toc.clientHeight) {
+      toc.scrollTop += offset - toc.clientHeight / 2;
+    }
+  }
+
+  function markHeading(entry) {
+    var link = entry && entry.link;
     if (activeLink === link) return;
     if (activeLink) activeLink.removeAttribute('aria-current');
     activeLink = link;
+    if (!toc) return;
+    followBranch(entry && entry.section && entry.section.link);
     if (!link) return;
     link.setAttribute('aria-current', 'true');
-    if (!toc.hasAttribute('popover') && !toc.contains(document.activeElement)) {
-      var offset = link.getBoundingClientRect().top - toc.getBoundingClientRect().top;
-      if (offset < 50 || offset + link.offsetHeight > toc.clientHeight) {
-        toc.scrollTop += offset - toc.clientHeight / 2;
-      }
-    }
+    showActiveLink();
   }
 
-  // Popovers open below the bar, aligned with its right edge.
+  // Popovers open below the bar, on the side of the control that opens them.
   function positionPopover(pop) {
-    var r = bar.getBoundingClientRect();
-    pop.style.setProperty('--pop-top', Math.max(8, r.bottom + 8) + 'px');
-    pop.style.setProperty('--pop-right', Math.max(8, root.clientWidth - r.right) + 'px');
+    var edge = bar.getBoundingClientRect();
+    var opener = $('[popovertarget="' + pop.id + '"]').getBoundingClientRect();
+    var atLeft = opener.left + opener.right < edge.left + edge.right;
+    pop.style.setProperty('--pop-top', Math.max(8, edge.bottom + 8) + 'px');
+    pop.style.setProperty('--pop-left', atLeft ? Math.max(8, edge.left) + 'px' : 'auto');
+    pop.style.setProperty('--pop-right', atLeft ? 'auto' : Math.max(8, root.clientWidth - edge.right) + 'px');
   }
 
   $all('.pop[popover]').forEach(function (pop) {
@@ -348,24 +517,53 @@
   });
 
   if (toc) {
-    // Reuse one navigation landmark and one set of links in both layouts.
+    // One list serves both layouts: docked beside the sheet on wide screens, where the reader can
+    // put it away, and a popover on the others.
     var wide = matchMedia('(min-width: 85rem)');
     var trigger = $('[data-contents]');
+    var docked = saved(CONTENTS_KEY) !== 'hidden';
     function placeContents() {
+      var beside = wide.matches && docked;
       var focused = toc.contains(document.activeElement);
       if (toc.matches(':popover-open')) toc.hidePopover();
-      root.toggleAttribute('data-index', wide.matches);
-      if (wide.matches) {
-        toc.removeAttribute('popover');
-        if (document.activeElement === trigger) (activeLink || links[0]).focus();
-      } else {
-        toc.setAttribute('popover', 'auto');
-        if (focused) trigger.focus({ preventScroll: true });
-      }
-      relayout();
+      root.toggleAttribute('data-index', beside);
+      toc.hidden = wide.matches && !docked;
+      if (wide.matches) toc.removeAttribute('popover');
+      else toc.setAttribute('popover', 'auto');
+      trigger.setAttribute('aria-expanded', String(beside));
+      trigger.title = wide.matches ? (docked ? 'Hide contents' : 'Show contents') : '';
+      if (focused && !beside) trigger.focus({ preventScroll: true });
     }
-    wide.addEventListener('change', placeContents);
+    wide.addEventListener('change', function () {
+      keepPlace(placeContents);
+    });
     placeContents();
+
+    // The sheet slides to its new place instead of jumping there.
+    trigger.addEventListener('click', function () {
+      if (!wide.matches) return;
+      var moving = [bar, $('.sheet')];
+      var centre = function (el) {
+        var rect = el.getBoundingClientRect();
+        return (rect.left + rect.right) / 2;
+      };
+      var before = moving.map(centre);
+      docked = !docked;
+      save(CONTENTS_KEY, docked ? 'shown' : 'hidden');
+      keepPlace(placeContents);
+      showActiveLink();
+      announce(docked ? 'Contents shown' : 'Contents hidden');
+      if (reducedMotion.matches) return;
+      var timing = { duration: 280, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' };
+      moving.forEach(function (el, i) {
+        el.animate({ translate: [before[i] - centre(el) + 'px', '0px'] }, timing);
+      });
+      if (docked) toc.animate({ opacity: [0, 1] }, timing);
+    });
+
+    toc.addEventListener('transitionend', function (event) {
+      if (event.target.classList.contains('toc-branch')) showActiveLink();
+    });
     toc.addEventListener('click', function (e) {
       var link = e.target.closest && e.target.closest('a');
       if (!link) return;
@@ -374,6 +572,7 @@
       var target = document.getElementById(id);
       if (toc.matches(':popover-open')) toc.hidePopover();
       if (!target) return;
+      unfoldAround(target);
       try {
         history.pushState(null, '', '#' + encodeURIComponent(id));
       } catch {
@@ -396,7 +595,7 @@
       var popOpen = !!$('.pop:popover-open');
       var max = root.scrollHeight - window.innerHeight;
       var ratio = max > 0 ? Math.max(0, Math.min(1, y / max)) : 1;
-      var current = currentSection(max > 0 && y >= max - 1);
+      var current = currentHeading(max > 0 && y >= max - 1);
       if (bar && !popOpen) {
         if (y > lastY + 4 && y > 240) bar.setAttribute('data-away', '');
         else if (y < lastY - 4 || y <= 240) bar.removeAttribute('data-away');
@@ -405,9 +604,9 @@
       if (progress) progress.style.setProperty('--progress', ratio.toFixed(4));
       var label = Math.round(ratio * 100) + '%';
       if (percent && percent.textContent !== label) percent.textContent = label;
-      markSection(current);
+      markHeading(current);
       if (barTitle) {
-        var sec = current && current.heading;
+        var sec = current && current.section && current.section.el;
         var text = sec ? sec.getAttribute('data-section-title') || sec.textContent : barTitle.getAttribute('data-collection');
         if (barTitle.textContent !== text) barTitle.textContent = text;
       }
@@ -423,7 +622,7 @@
 
   document.addEventListener('change', function (event) {
     var input = event.target;
-    if (input.hasAttribute && input.hasAttribute('data-theme-choice')) applyTheme(input.value, true);
+    if (input.hasAttribute && input.hasAttribute('data-theme-choice')) smoothly(function () { applyTheme(input.value, true); });
   });
 
   document.addEventListener('click', function (event) {
@@ -437,14 +636,31 @@
       viewer.openMath(button.previousElementSibling, button);
     } else if (button.hasAttribute('data-scale')) {
       var next = stepScale(button.getAttribute('data-scale'));
-      showScale(next);
+      keepPlace(function () { showScale(next); });
       save(SCALE_KEY, next);
       announce('Text size ' + next + '%');
-      relayout();
     } else if (button.hasAttribute('data-copy')) {
       copy(button);
     } else if (button.hasAttribute('data-answers-toggle')) {
-      showAnswers(root.getAttribute('data-answers') !== 'hidden', true);
+      keepPlace(function () { showAnswers(root.getAttribute('data-answers') !== 'hidden', true); });
+    } else if (button.hasAttribute('data-section-toggle')) {
+      smoothly(function () {
+        fold(button, !isFolded(button));
+        updateFoldAll();
+        measure();
+      });
+    } else if (button === foldAll) {
+      var folding = !sectionToggles.every(isFolded);
+      smoothly(function () {
+        keepPlace(function () {
+          sectionToggles.forEach(function (toggle) { fold(toggle, folding); });
+          updateFoldAll();
+        });
+      });
+      announce(folding ? 'All sections collapsed' : 'All sections expanded');
+    } else if (button.hasAttribute('data-toc-toggle')) {
+      button.setAttribute('data-chosen', '');
+      button.setAttribute('aria-expanded', String(isFolded(button)));
     } else if (button.hasAttribute('data-reveal-choice')) {
       var list = button.previousElementSibling;
       list.setAttribute('data-shown', '');
@@ -458,7 +674,5 @@
   window.addEventListener('resize', relayout);
   window.addEventListener('scroll', onScroll, { passive: true });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(relayout);
-  markOverflow();
-  indexSections();
-  onScroll();
+  measure();
 })

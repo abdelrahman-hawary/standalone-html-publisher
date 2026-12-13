@@ -1,17 +1,12 @@
 /* Figures. Panels use the available width up to the drawing's preferred size, which makes its
    labels read at about body size; vector labels keep a minimum size inside a region that pans
-   independently of the page. Drawings were made for white paper, so they sit on a white plate,
-   dimmed slightly at night. */
+   independently of the page. Plates and blending for each theme are set in tokens.css. */
 
 .figure {
   --fig-presentation: min(var(--fig-w), max(var(--fig-floor), var(--fig-viewport-width)));
   width: min(100%, var(--fig-presentation));
   margin: 0.6em 0 1.8em;
   font-family: var(--sans);
-}
-
-.doc > .figure {
-  width: min(100%, var(--fig-presentation));
 }
 
 .figure[data-kind='png'] {
@@ -24,9 +19,14 @@
   overscroll-behavior-x: contain;
   padding: 0.35em;
   border-radius: var(--r-panel);
-  background: var(--plate);
-  box-shadow: 0 0 0 1px var(--rule), 0 12px 32px -18px rgb(0 0 0 / 0.5);
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--rule);
+  isolation: isolate;
   --bg: var(--plate);
+}
+
+.figure[data-kind='diagram'] .figure-frame {
+  --bg: var(--diagram-plate);
 }
 
 .figure-svg,
@@ -41,8 +41,15 @@
   min-width: var(--fig-floor, 0px);
 }
 
-[data-theme='dark'] .figure-frame > * {
-  filter: var(--plate-filter);
+.figure-frame > *,
+.viewer-canvas > :is(svg, img) {
+  mix-blend-mode: var(--figure-blend);
+}
+
+.figure[data-kind='diagram'] .figure-frame > svg,
+.viewer-canvas[data-kind='diagram'] > svg {
+  filter: var(--diagram-filter);
+  mix-blend-mode: var(--diagram-blend);
 }
 
 .figure figcaption {
@@ -61,7 +68,7 @@
   flex: none;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--accent);
+  color: var(--subheading);
 }
 
 .figure-caption {
@@ -70,15 +77,12 @@
 }
 
 .expand-figure {
-  display: inline-flex;
   flex: 0 1 auto;
-  align-items: center;
-  gap: 0.4em;
   min-inline-size: 0;
   max-inline-size: 100%;
-  min-height: 2.25rem;
-  margin: -0.3em -0.4em -0.3em auto;
-  padding: 0 0.65em;
+  margin-block: -0.65em;
+  margin-inline: auto -0.4em;
+  padding: 0.65em;
   border: 0;
   border-radius: var(--r-control);
   background: transparent;
@@ -88,17 +92,19 @@
   cursor: pointer;
 }
 
+/* Inline, so the label and not the icon sits on the caption's baseline. */
+.expand-figure .icon {
+  margin-inline-end: 0.4em;
+  vertical-align: -0.15em;
+}
+
 .expand-figure span {
   overflow-wrap: anywhere;
 }
 
 .expand-figure:hover {
-  background: var(--surface2);
-  color: var(--accent);
-}
-
-html:not([data-reader]) :is(.expand-figure, .copy, .math-inspect) {
-  display: none;
+  background: var(--hover);
+  color: var(--ink);
 }
 
 .figure-pan-hint {
@@ -111,21 +117,10 @@ html:not([data-reader]) :is(.expand-figure, .copy, .math-inspect) {
   color: var(--ink3);
 }
 
-/* Phones: listings and tables use the full width of the screen; a figure larger than the column
-   does too, while a small one keeps its size, centred. */
+/* Phones: a figure larger than the column uses the full width of the screen, while a small one keeps
+   its size, centred. The caption stays on the text column. */
 @container page (max-width: 26em) {
-  .doc > :is(.code, .table-scroll),
-  .reveal-content > :is(.code, .table-scroll) {
-    width: calc(100% + 2 * var(--pad));
-    min-width: 0;
-    max-width: none;
-    margin-inline: calc(-1 * var(--pad));
-    justify-self: start;
-    border-radius: 0;
-  }
-
-  .doc > .figure,
-  .reveal-content > .figure {
+  .flow > .figure {
     --fig-bleed: min(100% + var(--pad), var(--fig-presentation));
     width: var(--fig-bleed);
     max-width: none;
@@ -133,8 +128,7 @@ html:not([data-reader]) :is(.expand-figure, .copy, .math-inspect) {
     justify-self: start;
   }
 
-  .doc > .figure > figcaption,
-  .reveal-content > .figure > figcaption {
-    padding-inline: max(0.15em, (var(--fig-bleed) - 100%) / 2);
+  .flow > .figure > figcaption {
+    padding-inline: max(0.15em, (min(100%, var(--fig-presentation)) - 100% + var(--pad)) / 2);
   }
 }

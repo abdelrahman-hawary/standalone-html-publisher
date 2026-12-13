@@ -10,10 +10,10 @@ import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { discoverDocuments, parseHeading, selectDocuments } from '../collection.mjs';
 import {
-  readPage, systemFontUse, frames, layoutMetrics, codeChecks, textSpacingCheck, viewerCheck, readerChecks,
+  readPage, systemFontUse, frames, layoutMetrics, contrastCheck, textSpacingCheck, viewerCheck, readerChecks,
 } from './browser.mjs';
 import { measureDrawing } from '../render/figures.mjs';
-import { readManifest, writeStamp } from '../stage.mjs';
+import { invalidateStamp, readManifest, writeStamp } from '../stage.mjs';
 import { checkWords, normTex, sourceFacts, staticChecks, words } from './source.mjs';
 
 // Widths in CSS pixels; 640 and 320 are also a 1280px screen at 200% and 400% browser zoom.
@@ -22,6 +22,13 @@ const WIDTHS = [320, 360, 390, 430, 640, 768, 1024, 1280, 1440, 1920, 2560];
 const SCALES = [80, 100, 150];
 const ENGINES = { chromium, firefox, webkit };
 let clipboardQueue = Promise.resolve();
+
+/** What failed and, for a Playwright timeout, the element it waited for and what got in the way. */
+function crashReason(err) {
+  const lines = err.message.replace(/\x1b\[[0-9;]*m/g, '').split('\n').map((line) => line.trim().replace(/^- /, ''));
+  const detail = [/^waiting for /, /^element is |intercepts pointer events/].map((pattern) => lines.find((line) => pattern.test(line)));
+  return [lines[0], ...detail.filter(Boolean)].join('; ').slice(0, 400);
+}
 
 async function verifyDocument(browser, doc, config, shotsDir, engine) {
   const failures = [];
@@ -52,6 +59,10 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
     });
     await page.goto(url);
     await page.evaluate(() => document.fonts.ready);
+
+    // The reader opens dark until a theme is chosen, whatever the system prefers.
+    const initial = await page.evaluate(() => ({ ...document.documentElement.dataset }));
+    if (initial.theme !== 'dark' || initial.themePref !== 'dark') fail(`first visit does not open dark: ${JSON.stringify(initial)}`);
 
     // Content integrity against the source.
     const dom = await readPage(page);
@@ -154,11 +165,12 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
     await page.evaluate(() => document.documentElement.style.setProperty('--scale', '1'));
     await page.setViewportSize({ width: 1280, height: 860 });
 
-    // Code: no ligatures (== must not become one glyph) and every highlighted token readable.
+    // Every text color readable on what is painted behind it, and no ligatures in code (== must
+    // not become one glyph).
     for (const theme of ['light', 'dark']) {
-      const code = await codeChecks(page, theme);
-      if (code.ligatures) fail(`${theme}: ${code.ligatures} code element(s) render with ligatures`);
-      if (code.worst < 4.5) fail(`${theme}: syntax token contrast ${code.worst.toFixed(2)} (${code.sample}) below 4.5`);
+      const text = await contrastCheck(page, theme);
+      if (text.ligatures) fail(`${theme}: ${text.ligatures} code element(s) render with ligatures`);
+      if (text.worst < 4.5) fail(`${theme}: text contrast ${text.worst.toFixed(2)} (${text.sample}) below 4.5`);
     }
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
 
@@ -181,7 +193,7 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
       return document.getElementById('reading-settings').matches(':popover-open') && r.left >= 0 && r.right <= innerWidth + 0.5;
     });
     if (!settingsBox) fail('reading settings did not open inside the viewport');
-    await page.click('[data-theme-choice][value="dark"]', { force: true });
+    await page.click('[data-theme-choice][value="light"]', { force: true });
     await page.click('[data-scale="up"]');
     await page.click('[data-scale="up"]');
     const scaled = await page.evaluate(() => ({
@@ -190,7 +202,7 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
       bar: parseFloat(getComputedStyle(document.querySelector('.bar-id')).fontSize),
     }));
     const grown = (await sheetSize()) / base;
-    if (scaled.theme !== 'dark' || scaled.readout !== '120%' || Math.abs(grown - 1.2) > 0.01 || scaled.bar !== 14) {
+    if (scaled.theme !== 'light' || scaled.readout !== '120%' || Math.abs(grown - 1.2) > 0.01 || scaled.bar !== 14) {
       fail(`reading settings: ${JSON.stringify({ base, grown, ...scaled })}`);
     }
     await page.keyboard.press('Escape');
@@ -202,13 +214,17 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
       readout: document.querySelector('[data-scale-readout]').textContent,
       checked: document.querySelector('[data-theme-choice]:checked')?.value,
     }));
-    if (kept.theme !== 'dark' || kept.pref !== 'dark' || kept.readout !== '120%' || kept.checked !== 'dark') fail(`settings not kept after reload: ${JSON.stringify(kept)}`);
+    if (kept.theme !== 'light' || kept.pref !== 'light' || kept.readout !== '120%' || kept.checked !== 'light') fail(`settings not kept after reload: ${JSON.stringify(kept)}`);
     await page.click('[data-settings-open]');
     await page.click('[data-scale="reset"]');
     await page.click('[data-theme-choice][value="auto"]', { force: true });
     await page.keyboard.press('Escape');
     const auto = await page.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), pref: document.documentElement.getAttribute('data-theme-pref') }));
     if (auto.pref !== 'auto' || auto.theme !== 'light') fail(`auto theme does not follow the light system setting: ${JSON.stringify(auto)}`);
+    await page.click('[data-settings-open]');
+    await page.click('[data-theme-choice][value="dark"]', { force: true });
+    await page.keyboard.press('Escape');
+    if (await page.evaluate(() => document.documentElement.dataset.theme) !== 'dark') fail('the dark theme could not be chosen again');
 
     // Figure viewer: opens from the keyboard, zooms, pans, fits, closes and returns focus.
     if (dom.figures + dom.diagrams) {
@@ -294,6 +310,8 @@ export async function verify(config, opts = {}) {
   if (!Object.hasOwn(ENGINES, engine)) throw new Error(`Unknown engine: ${engine}`);
   const jobs = Number(opts.jobs ?? 1);
   if (!Number.isSafeInteger(jobs) || jobs < 1 || jobs > 8) throw new Error('--jobs must be an integer from 1 to 8');
+  const full = docs.length === all.length;
+  if (full) invalidateStamp(config, engine);
   const totals = { code: 0, math: 0, figures: 0, bytes: 0 };
   const panning = {};
   const smallestLabel = {};
@@ -306,7 +324,8 @@ export async function verify(config, opts = {}) {
     let browser = await ENGINES[engine].launch();
     version = browser.version();
     if (worker === 0) console.log(`Engine: ${engine} ${version}`);
-    const check = (doc) => verifyDocument(browser, doc, config, opts.screenshots, engine).catch((err) => ({ failures: [`check crashed: ${err.message.split('\n')[0]}`] }));
+    const check = (doc) => verifyDocument(browser, doc, config, opts.screenshots, engine)
+      .catch((err) => ({ failures: [`check crashed: ${crashReason(err)}`] }));
     try {
       while (next < docs.length) {
         const doc = docs[next++];
@@ -341,11 +360,7 @@ export async function verify(config, opts = {}) {
   console.log(row('equations that pan', panning, (v) => String(v ?? 0)));
   console.log(row('smallest figure label px', smallestLabel, (v) => (v === undefined ? '-' : v.toFixed(0))));
 
-  const full = docs.length === all.length;
-  if (failed) {
-    process.exitCode = 1;
-    return false;
-  }
+  if (failed) return false;
   if (full && manifest.complete) {
     // The stage may not change while it is being checked.
     const current = readManifest(config);

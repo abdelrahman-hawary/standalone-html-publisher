@@ -1,0 +1,329 @@
+/* Prose. Running text is Source Serif 4, whose texture sits well beside KaTeX's serif math.
+   Headings below h2, labels and the interface use Inter. Blocks carry space below them only;
+   headings add the space that marks a new section and bind to what follows. Sapphire marks
+   sections, violet what sits inside them, turquoise the terms worth finding again. */
+
+.doc {
+  font-family: var(--serif);
+  font-optical-sizing: auto;
+  font-feature-settings: normal;
+  font-variant-numeric: oldstyle-nums proportional-nums;
+  hyphens: manual;
+  text-wrap: pretty;
+  --section-size: 1.6em;
+}
+
+.doc table,
+.doc .qnum,
+.doc .hnum {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.doc p,
+.doc ul,
+.doc ol,
+.doc blockquote {
+  margin: 0 0 0.95em;
+}
+
+/* A section opens with a hairline, its heading, and the control that folds it. */
+.section-head {
+  --gap: 1.95em;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+  margin: var(--gap) 0 0.6em;
+  font-size: var(--section-size);
+  line-height: 1.18;
+}
+
+.section-head::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--gap) * -0.45) 0 auto;
+  height: 1px;
+  background: var(--rule);
+}
+
+.doc > .section-head:first-child,
+.doc > hr + .section-head {
+  margin-top: 0;
+}
+
+/* The section's own hairline replaces a thematic break that ends the section before it. */
+:is(.doc > .section-head:first-child, .doc > hr + .section-head)::before,
+.section > hr:last-child {
+  display: none;
+}
+
+/* Folded sections close up into an outline. */
+.section-head:has(+ .section[hidden]) {
+  margin-bottom: 0;
+}
+
+.section[hidden] + .section-head {
+  --gap: 1.15em;
+}
+
+.section-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-block: calc((1lh - 2.25rem) / 2); /* centred on the heading's first line */
+  margin-inline-end: -0.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--heading);
+  cursor: pointer;
+}
+
+.section-toggle:hover,
+.section-head:hover > .section-toggle {
+  color: var(--ink);
+}
+
+.section-toggle[aria-expanded='false'] {
+  background: var(--accent-surface);
+  color: var(--accent);
+}
+
+.section-toggle:hover {
+  background: var(--surface2);
+}
+
+.doc .section-head > h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1em;
+}
+
+.doc h2 {
+  font: 600 var(--section-size)/1.18 var(--serif);
+  font-optical-sizing: auto;
+  font-variant-numeric: lining-nums;
+  letter-spacing: -0.018em;
+  color: var(--heading);
+  text-wrap: balance;
+}
+
+.doc h3 {
+  margin: 1.8em 0 0.55em;
+  font: 600 1.1em/1.4 var(--sans);
+  font-feature-settings: 'cv11', 'ss03';
+  letter-spacing: -0.006em;
+  color: var(--subheading);
+  text-wrap: pretty;
+}
+
+.doc h4 {
+  margin: 1.35em 0 0.45em;
+  font: 600 0.96em/1.45 var(--sans);
+  font-feature-settings: 'cv11', 'ss03';
+  color: var(--subheading);
+}
+
+.section > h3:first-child,
+.doc h3 + h4 {
+  margin-top: 0;
+}
+
+.hnum,
+.qnum {
+  color: var(--subheading);
+}
+
+.hnum {
+  font-weight: 400;
+}
+
+.doc ul,
+.doc ol {
+  padding-inline-start: 1.35em;
+}
+
+.doc li {
+  margin-bottom: 0.35em;
+  padding-inline-start: 0.2em;
+}
+
+.doc li::marker {
+  color: var(--marker);
+}
+
+.doc ol > li::marker {
+  font: 600 0.9em var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.doc li > ul,
+.doc li > ol {
+  margin: 0.35em 0 0;
+}
+
+.doc li > p {
+  margin-bottom: 0.35em;
+}
+
+.doc strong {
+  font-weight: 600;
+  color: var(--term);
+}
+
+.doc :is(h2, h3, h4, th, .lead, .question, .answer-label, .solution-label) strong {
+  color: inherit;
+}
+
+/* A bold-only paragraph introduces what follows: more space above than below. */
+.doc p.lead {
+  margin-top: 0.9em;
+  margin-bottom: 0.45em;
+  color: var(--subheading);
+}
+
+.doc em {
+  font-style: italic;
+}
+
+.doc a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  text-decoration-color: color-mix(in oklab, var(--accent) 45%, transparent);
+}
+
+.doc a:hover {
+  text-decoration-color: currentColor;
+}
+
+.doc hr {
+  height: 1px;
+  margin: 1.75em 0 1.45em;
+  border: 0;
+  background: var(--rule);
+}
+
+.doc :not(pre) > code {
+  padding: 0.1em 0.3em;
+  border-radius: 0.3em;
+  background: var(--surface2);
+  font: 400 0.84em/1 var(--mono);
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0;
+  color: var(--code-ink);
+  overflow-wrap: anywhere;
+}
+
+/* Quotations and notes: a violet-tinted panel with a full hairline edge. */
+.doc blockquote {
+  padding: 0.85em 1.15em;
+  border: 1px solid var(--note-rule);
+  border-radius: var(--r-panel);
+  background: var(--note-surface);
+  color: var(--ink);
+}
+
+.doc blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* Arabic runs and blocks: Vazirmatn at a size that matches the serif's x-height, with looser
+   leading for its marks. The script is joined, so it is never tracked, slanted or faux-bolded. */
+:is(.doc:lang(ar), [lang|='ar']) {
+  font-family: 'Vazirmatn', var(--serif);
+  font-synthesis: none;
+}
+
+.sheet :is(h2, h3, h4, .title-text, bdi):lang(ar) {
+  letter-spacing: 0;
+}
+
+/* Arabic has no italic: emphasis is the semibold in the text color, where terms are turquoise. */
+.doc em:lang(ar),
+.doc em [lang|='ar'] {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--title);
+}
+
+.doc :is(p, li, td, th):lang(ar) {
+  line-height: 1.85;
+}
+
+.doc :is(h2, h3, h4):lang(ar),
+.section-head:has(> h2:lang(ar)) {
+  line-height: 1.5;
+}
+
+.sheet .title-text:lang(ar) {
+  line-height: 1.4;
+}
+
+/* An item that reads against its list needs its own margin for the marker. */
+.doc li[dir] {
+  margin-inline-start: 1.35em;
+}
+
+bdi[lang='ar'] {
+  font-size: 0.96em;
+  line-height: 1;
+}
+
+/* Code, mathematics and quantities ("125 cm") read left to right in any document. */
+.code,
+.math,
+.katex,
+.qty,
+code {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+@container page (max-width: 30em) {
+  .doc {
+    --section-size: 1.45em;
+    line-height: 1.64;
+  }
+
+  .section-head {
+    --gap: 2.1em;
+  }
+}
+
+@container page (max-width: 18em) {
+  .doc {
+    --section-size: 1.3em;
+  }
+
+  .doc h2 {
+    text-wrap: pretty;
+  }
+
+  /* Enlarged text on a phone: the words need the width more than the control does. */
+  .section-head {
+    gap: 0.25em;
+  }
+
+  .section-toggle {
+    width: 1.5rem;
+    margin-inline-end: -0.125rem;
+  }
+
+  .doc ul,
+  .doc ol {
+    padding-inline-start: min(1.3em, 7vw);
+  }
+}
+
+/* A quantity keeps its number and unit on one line, except on a sheet so narrow (very large text
+   on a phone) that the pair itself could overflow it. */
+@container page (min-width: 16em) {
+  .qty {
+    white-space: nowrap;
+  }
+}

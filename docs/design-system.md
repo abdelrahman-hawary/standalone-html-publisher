@@ -1,51 +1,62 @@
 # Reader design system
 
-The reader uses a warm paper surface in daylight and dark slate at night. Its section index stays beside the reading column when space allows. Styles live in `src/reader/styles/` and collection colors in `src/render/theme.mjs`.
+The reader is built for hours of study on a dark screen: a black ground, a sheet a step above it, and three jewel colors that each have one job. It opens dark. A light theme is available from Reading settings, and print always uses it. Styles live in `src/reader/styles/` and the palettes in `src/render/theme.mjs`.
 
-## Layers
+## Surfaces
 
-| Layer | Role | Treatment |
+| Surface | Role | Dark | Light |
+| --- | --- | --- | --- |
+| Ground | Margins and the docked contents | `#010102` | `#EBEDF2` |
+| Well | Code and publisher-drawn diagrams, set into the sheet | `#030407` | `#F3F4F9` |
+| Sheet | Reading surface | `#090B11` | `#FCFDFE` |
+| Surface | Toolbar, popovers, viewer controls, choices | `#11141F` | `#F1F3F9` |
+| Raised | Inline code, choice keys, the current section | `#1A1E2C` | `#E5E9F3` |
+
+Each step is a small rise in lightness with a trace of indigo, separated by hairlines. All surfaces are opaque: nothing is blurred or translucent, so text keeps its contrast and scrolling stays cheap. Only popovers cast a shadow.
+
+## Color roles
+
+| Role | Dark | Light |
 | --- | --- | --- |
-| Ground | Margins | A subtle dot grid fades away from the top corner. Forced colors and reduced transparency hide the texture. |
-| Sheet | Reading surface | Opaque fill with a fine edge and soft shadow. |
-| Controls | Toolbar, popovers and viewer | Solid surfaces keep controls legible over text and figures. |
+| Text, secondary, tertiary | `#DCE0E9`, `#B7BECE`, `#929BB2` | `#1A1E29`, `#3A3F50`, `#575D71` |
+| Section headings, sapphire | `#75A5FE` | `#1043A8` |
+| Subheadings, section and question numbers, violet | `#BB95FC` | `#622AA1` |
+| Key terms in bold, turquoise | `#4BD0C9` | `#025956` |
+| Inline code, azure | `#94CCF3` | `#194781` |
+| Column headings, on indigo | `#C3C6F8` | `#36347D` |
+| Correct answers, emerald | `#49D18C` | `#02633A` |
 
-## Themes
+These colors are the same in every collection. The collection accent identifies the document and the reader's place in it: the code tag, progress line, links, focus ring and selected controls.
 
-Both themes are composed separately rather than inverted. Each collection supplies one accent per theme; the other tones are mixed from it in OKLab, so tints stay on hue.
+The palettes are written in OKLCH and converted to sRGB by the build (with [culori](https://culorijs.org)), which refuses a color outside sRGB. It also refuses a palette that misses its contrast floor (7:1 for body text and headings, 4.5:1 for everything smaller or secondary, measured against the surface each color sits on) and an accent within 15° of the correct-answer hue. The verifier then measures the contrast of all text as the browser paints it.
 
-| Token | Night | Day |
-| --- | --- | --- |
-| Ground | slate `#101719`, tinted 3% toward the accent | paper `#EBEAE4`, tinted 5% |
-| Sheet | `#172124`, tinted 2% | `#FFFEF9`, tinted 1% |
-| Ink, secondary, tertiary | `#EDF3EF`, `#C6D3D0`, `#A4B7B5` | `#192B2C`, `#374946`, `#52605D` |
-| Headings | ink mixed 38% toward the accent | accent darkened 42% |
-| Code well | a shade deeper than the sheet | a shade cooler than the sheet |
-| Correct answer | `#5FD69A` | `#13703F` |
+Emerald is reserved for correct answers and always comes with a check mark or the word "Answer". Listings use the same hues: violet keywords, sapphire functions, turquoise strings, azure types and orchid numbers.
 
-The build refuses a palette that misses its contrast floor: 7:1 for body and heading text, 4.5:1 for secondary text, accents, code, and answer labels. It also refuses a collection whose accent hue sits within 15° of the correct-answer green. Syntax-highlighting colours are moved only in lightness until they reach 4.6:1 on the code well.
-
-Theme preference is **Auto** (follow the system), **Light**, or **Dark**. It is applied before first paint and saved per configuration.
+Theme preference is **Auto** (follow the system), **Light**, or **Dark**, the default. It is applied before first paint and saved per configuration.
 
 ## Type
 
 | Role | Face | Notes |
 | --- | --- | --- |
-| Reading text, bold emphasis, section headings, title | Source Serif 4, 400 and 600, with italic | `line-height: 1.65`; titles balance their lines. |
-| Interface, labels, question titles | Inter, 400 and 600 | Character variants `cv11` and `ss03`. |
+| Reading text, bold emphasis, section headings, title | Source Serif 4, 400 and 600, with italic | `line-height: 1.68`, slightly tighter on narrow sheets. Titles balance their lines. |
+| Interface, labels, subheadings | Inter, 400 and 600 | Character variants `cv11` and `ss03`. |
 | Code | JetBrains Mono | Ligatures off; DejaVu Sans Mono fills missing glyphs so columns stay aligned. |
-| Arabic | Vazirmatn | Embedded only in documents that contain Arabic. |
+| Arabic | Vazirmatn, 400 and 600 | `line-height: 1.85`. Never letterspaced, slanted or synthetically bolded. Embedded only in documents that contain Arabic. |
 | Symbols | Noto Sans Math | Fallback for symbols the text faces lack. |
 | Equations | KaTeX fonts | Set at 1.07 of the surrounding text. |
 
-Every face is subset to the characters its document uses and embedded as WOFF2. A number and its unit (`8.5 A`, `4.7 kΩ`, `45 min`) stay on one line unless the sheet is narrower than 16 units; the original space is kept.
+Text faces are subset to the characters the collection uses and embedded as WOFF2. A number and its unit (`8.5 A`, `4.7 kΩ`, `45 min`) stay on one line unless the sheet is narrower than 16 units; the original space is kept.
 
 The reading unit `--u` is `clamp(1.0625rem, 0.96rem + 0.29vw, 1.375rem)`, about 17 px on a phone and 22 px on a large monitor, times the reader's text size (80% to 150%). Prose keeps a measure of 34 units (about 70 characters). Section numbers and question numbers hang 3.25 units into the margin once the sheet has room, so headings and text share one left edge.
+
+## Direction
+
+The configured `language` sets the page direction, and a right-to-left page mirrors everything: contents on the right, controls on the left, progress from the right. Inside a page, a block that reads the other way carries its own direction and language. The first letter decides, skipping inline code, math, and question or choice keys; a mostly Arabic line that opens with a Latin name stays Arabic. A list or table follows its first entry. In a table, a cell in the other script keeps its column's alignment. Code, equations, and quantities such as `125 cm` always read left to right. Arabic has no italic, so emphasis there is semibold.
 
 ## Space and shape
 
 - Sheet padding `--pad`: `clamp(1.15rem, 0.4rem + 3.4vw, 4.25rem)`. Page edge `--edge`: `clamp(0.75rem, 0.2rem + 2.4vw, 2.75rem)`. Below 36 rem the sheet becomes the screen.
-- Radii: sheet and controls 0.625 rem, panels 0.875 rem.
+- Radii: sheet, panels and blocks 0.75 rem, controls 0.5 rem.
 - The toolbar and popovers are sized in rem, so the reader's text size never pushes a control off screen. Toolbar buttons are 40 px tall at the default browser font size.
 
 ## Width follows content
@@ -55,14 +66,16 @@ The sheet is a container sized in text units. The build measures what each docum
 ## Components
 
 - **Title block**: the course code and name on one quiet line, then the title, any subtitle, and the document's place in its series as a small tag, closed by a hairline. It carries no generated counts or reading estimates.
-- **Toolbar**: collection code and running section title, then Contents, Hide answers (only in documents with answers), and Reading settings. It slides away while reading downward and returns on the way back up or on focus. A thin line tracks reading progress. Above 32 rem the toolbar also shows a percentage.
-- **Contents**: documents with two or more sections use a sticky index from 85 rem up and a toolbar popover below that width. The same links serve both layouts. The current section uses bold text and an accent tint. A link places its heading just below the toolbar, and the toolbar names that section.
+- **Toolbar**: hangs from the top edge of the window, as wide as the sheet. Contents comes first, on the side where it opens, then the collection code and running section title. Hide answers (only in documents with answers) and Reading settings sit at the other end. It slides away while reading downward and returns on the way back up or on focus. A thin line tracks reading progress. Above 32 rem the toolbar also shows a percentage.
+- **Contents**: documents with two or more sections list them with their subsections. From 85 rem up the list docks beside the sheet, where the Contents button puts it away and brings it back; the sheet slides to the centre and the choice is saved. Below that width the same list opens as a popover. The branch being read opens by itself and closes afterwards, and a branch the reader opened or closed stays that way. The current entry uses bold text on a raised surface, and its section is bold above it. A link places its heading just below the toolbar, and the toolbar names that section.
+- **Sections**: each section folds under its heading with a chevron at the end of the line, and the button at the top of the contents folds or opens them all, which turns the page into an outline. Folded headings close up to an even rhythm. A link to a folded heading or any of its subsections expands the section before moving focus. Browser search also reveals matches where supported. Folding lasts until the page is closed. Print always includes every section.
 - **Reading settings**: a segmented Auto/Light/Dark control and a text-size stepper.
 - **Equations**: display maths breaks only after a top-level relation or operator, never inside brackets. An equation slightly too wide is set up to 12% smaller; beyond that it pans and offers **Inspect equation**, which opens it as zoomable text in the viewer, at reading size from the start of its lines.
-- **Code**: a well with a language label and a Copy control that copies the listing exactly. A listing without a language keeps only the Copy control, tucked into its top corner. Highlighting colours SQL syntax templates such as `SELECT [ALL | DISTINCT]` by their keywords and leaves the brackets as written. Long lines scroll inside the block, and wrap with a hanging indent on narrow sheets.
-- **Figures**: a white plate (dimmed slightly at night) with a numbered caption and **Expand figure**. The viewer zooms by wheel, pinch, buttons, or `+` and `-`, pans by drag or arrow keys, fits with `0`, and closes with Escape, returning focus to the control that opened it.
-- **Questions**: questions hang their number like headings. Choices are lettered chips in equal columns sized by the longest option, wrapping to as many columns as fit. Answers and solutions are tinted panels that a reader can hide to test themselves.
+- **Code**: a well with a language label and a Copy control that copies the listing exactly. When clipboard access is blocked, the reader selects the code and announces the fallback so it can be copied manually. A listing without a language keeps only the Copy control, tucked into its top corner. Highlighting colours SQL syntax templates such as `SELECT [ALL | DISTINCT]` by their keywords and leaves the brackets as written. Long lines scroll inside the block, and wrap with a hanging indent on narrow sheets.
+- **Icons**: [Lucide](https://lucide.dev), drawn inline at 15 to 20 px with the color of their label.
+- **Figures**: a numbered caption and **Expand figure**. Supplied SVG and PNG figures are drawn for white paper, so in the dark theme their white becomes a soft plate (`#DADEE6`) and their colors stay. Mermaid diagrams, which the publisher draws, turn dark with their hues kept. The viewer zooms by wheel, pinch, buttons, or `+` and `-`, pans by drag or arrow keys, fits with `0`, and closes with Escape, returning focus to the control that opened it.
+- **Questions**: questions hang their number like headings. Choices are lettered cards in equal columns sized by the longest option, wrapping to as many columns as fit. Short answers are tinted panels; worked answers and solutions follow a labelled rule. A reader can hide both to test themselves.
 
 ## Motion and accessibility
 
-Transitions are short and use a single ease-out curve, and they are removed under `prefers-reduced-motion`. Focus is always visible as a 2 px accent ring. The document has a skip link, landmarks, and a heading outline. Popovers and the viewer manage focus and announce their state. The layout reflows at 320 CSS pixels, at 400% zoom, and with WCAG text spacing applied without clipping or page-level horizontal scrolling. Print uses the light theme without the background, toolbar, or controls.
+Motion only confirms an action: popovers ease in from the toolbar, a change of theme or a folded section cross-fades, a contents branch grows open, and a revealed solution settles into place. It lasts at most 0.28 s, and none of it applies under `prefers-reduced-motion` or in print. Hiding answers, changing the text size, folding every section, or putting the contents away keeps the line being read where it is. Focus is always visible as a 2 px accent ring, and moving it through the toolbar never scrolls the page. The document has a skip link, landmarks, and a heading outline. Popovers and the viewer manage focus and announce their state. The layout reflows at 320 CSS pixels, at 400% zoom, and with WCAG text spacing applied without clipping or page-level horizontal scrolling. Print uses the light theme without the ground, toolbar, or controls, and shows every answer.

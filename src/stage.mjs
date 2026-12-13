@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { relativeLocation } from './config.mjs';
+import { ENGINES, relativeLocation } from './config.mjs';
 import { checkOutputRoot, listExistingNotes, sourceFiles } from './collection.mjs';
 
 export const MANIFEST = 'publisher-manifest.json';
@@ -14,6 +14,7 @@ export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex'
 
 function readJson(file) {
   try {
+    if (!fs.lstatSync(file).isFile()) return null;
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
     return null;
@@ -98,11 +99,34 @@ export function inventory(config, root, expected) {
   return [[...found].filter((file) => !expected.has(file)).sort(), [...expected].filter((file) => !found.has(file)).sort()];
 }
 
+/** Remove only unchanged pages from the previous build of this collection. */
+export function writeBuildFiles(config, outputs, full) {
+  const { stage } = config;
+  // Partial builds also record every staged page. Verify files they keep before claiming them.
+  const [untouched] = inventory(config, stage, new Set(outputs.map(([name]) => name)));
+  if (untouched.length) {
+    const previous = readJson(path.join(stage, MANIFEST));
+    for (const relative of untouched) {
+      const key = relative.split(path.sep).join('/');
+      if (previous?.config !== config.file || previous.files?.[key] !== sha256(fs.readFileSync(path.join(stage, relative)))) {
+        throw new Error(`Found unmanaged or edited file: ${relative}. Use a separate --out directory.`);
+      }
+    }
+  }
+  writeFiles(stage, outputs);
+  if (full) {
+    for (const relative of untouched) fs.unlinkSync(path.join(stage, relative));
+  }
+}
+
+export function invalidateStamp(config, engine) {
+  if (!ENGINES.includes(engine)) throw new Error(`Unknown engine: ${engine}`);
+  fs.rmSync(path.join(config.stage, stampFile(engine)), { force: true });
+}
+
 /** Record the staged files after a build. Verification stamps from earlier builds are removed. */
 export function writeManifest(config, corpus, meta) {
-  for (const name of fs.readdirSync(config.stage)) {
-    if (/^publisher-verified-\w+\.json$/.test(name)) fs.rmSync(path.join(config.stage, name));
-  }
+  for (const engine of ENGINES) invalidateStamp(config, engine);
   const files = hashStage(config);
   const [unexpected, missing] = inventory(config, config.stage, new Set(corpus.map((doc) => doc.outRel)));
   const manifest = {

@@ -1,154 +1,137 @@
-// Per-collection color tokens. Each collection supplies one accent per mode; every other tone is
-// derived from it in OKLab, and text/background pairs are checked against WCAG contrast at build
-// time. The two themes are composed separately: dark slate for night reading and warm paper for daylight.
+// Reader palettes. Three jewel hues carry the reading structure in both themes: sapphire for
+// headings, violet for subheadings, notes and questions, turquoise for key terms. Emerald is
+// reserved for correct answers. A collection supplies only its identity accent (toolbar code,
+// progress, links, focus), so every course reads the same way.
+import { contrast, hueDistance, mix, oklch } from './color.mjs';
 
-const LIGHT = { ground: '#EBEAE4', page: '#FFFEF9', ink: '#192B2C', ink2: '#374946', ink3: '#52605D', correct: '#13703F' };
-const DARK = { ground: '#101719', page: '#172124', ink: '#EDF3EF', ink2: '#C6D3D0', ink3: '#A4B7B5', correct: '#5FD69A' };
+const SAPPHIRE = 262;
+const VIOLET = 300;
+const TURQUOISE = 190;
+const EMERALD = 157;
+const AZURE = 240; // inline code and types
+const ORCHID = 342; // numbers in listings
+const BLACK = 272; // the trace of indigo in every neutral
 
-function rgb(hex) {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
+const DARK = {
+  ground: oklch(0.07, 0.005, BLACK),
+  page: oklch(0.15, 0.013, BLACK),
+  well: oklch(0.108, 0.01, BLACK),
+  surface: oklch(0.195, 0.021, BLACK),
+  surface2: oklch(0.238, 0.028, BLACK),
+  rule: oklch(0.285, 0.032, BLACK),
+  ruleStrong: oklch(0.42, 0.05, BLACK),
+  ink: oklch(0.905, 0.013, 268),
+  ink2: oklch(0.8, 0.024, 268),
+  ink3: oklch(0.69, 0.036, 268),
+  title: oklch(0.955, 0.01, 268),
+  heading: oklch(0.725, 0.14, SAPPHIRE),
+  subheading: oklch(0.745, 0.15, VIOLET),
+  marker: oklch(0.62, 0.17, SAPPHIRE),
+  term: oklch(0.785, 0.115, TURQUOISE),
+  codeInk: oklch(0.82, 0.08, AZURE),
+  column: oklch(0.84, 0.07, 282),
+  columnSurface: oklch(0.245, 0.07, 276),
+  noteSurface: oklch(0.195, 0.036, 294),
+  noteRule: oklch(0.34, 0.085, 296),
+  correct: oklch(0.77, 0.155, EMERALD),
+  correctSurface: oklch(0.2, 0.034, 165),
+  correctRule: oklch(0.4, 0.075, 160),
+  plate: oklch(0.9, 0.012, 268),
+  syntaxText: oklch(0.87, 0.018, 268),
+  syntaxPunctuation: oklch(0.73, 0.035, 268),
+  syntaxComment: oklch(0.63, 0.045, 270),
+  syntaxKeyword: oklch(0.745, 0.15, VIOLET),
+  syntaxString: oklch(0.785, 0.115, TURQUOISE),
+  syntaxNumber: oklch(0.775, 0.125, ORCHID),
+  syntaxFunction: oklch(0.735, 0.135, SAPPHIRE),
+  syntaxType: oklch(0.82, 0.08, AZURE),
+};
 
-function hex([r, g, b]) {
-  return `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
-}
+const LIGHT = {
+  ground: oklch(0.945, 0.007, 268),
+  page: oklch(0.993, 0.002, 268),
+  well: oklch(0.968, 0.006, 268),
+  surface: oklch(0.965, 0.008, 268),
+  surface2: oklch(0.935, 0.014, 268),
+  rule: oklch(0.885, 0.014, 268),
+  ruleStrong: oklch(0.75, 0.03, 268),
+  ink: oklch(0.235, 0.022, BLACK),
+  ink2: oklch(0.37, 0.03, BLACK),
+  ink3: oklch(0.48, 0.034, BLACK),
+  title: oklch(0.2, 0.035, BLACK),
+  heading: oklch(0.42, 0.17, SAPPHIRE),
+  subheading: oklch(0.43, 0.18, VIOLET),
+  marker: oklch(0.52, 0.19, SAPPHIRE),
+  term: oklch(0.42, 0.072, TURQUOISE),
+  codeInk: oklch(0.4, 0.11, 256),
+  column: oklch(0.37, 0.12, 280),
+  columnSurface: oklch(0.93, 0.028, 280),
+  noteSurface: oklch(0.965, 0.014, 300),
+  noteRule: oklch(0.84, 0.055, 300),
+  correct: oklch(0.44, 0.104, EMERALD),
+  correctSurface: oklch(0.965, 0.024, 160),
+  correctRule: oklch(0.76, 0.09, 158),
+  plate: oklch(1, 0, 0),
+  syntaxText: oklch(0.28, 0.024, BLACK),
+  syntaxPunctuation: oklch(0.44, 0.034, BLACK),
+  syntaxComment: oklch(0.5, 0.034, BLACK),
+  syntaxKeyword: oklch(0.43, 0.18, VIOLET),
+  syntaxString: oklch(0.43, 0.073, TURQUOISE),
+  syntaxNumber: oklch(0.46, 0.17, ORCHID),
+  syntaxFunction: oklch(0.44, 0.17, SAPPHIRE),
+  syntaxType: oklch(0.42, 0.09, AZURE),
+};
 
-// OKLab (Björn Ottosson): perceptual mixing keeps a tint on its hue instead of drifting.
-const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const toGamma = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
-
-function toOklab(color) {
-  const [r, g, b] = rgb(color).map((v) => toLinear(v / 255));
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  ];
-}
-
-function fromOklab([L, A, B]) {
-  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
-  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
-  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
-  const lin = [
-    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ];
-  return hex(lin.map((c) => Math.min(255, Math.max(0, toGamma(Math.min(1, Math.max(0, c))) * 255))));
-}
-
-/** OKLCH hue in degrees. */
-function hue(color) {
-  const [, a, b] = toOklab(color);
-  return ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360;
-}
-
-/** Mix `b` into `a` by `t` (0–1) in OKLab. */
-export function mix(a, b, t) {
-  const x = toOklab(a);
-  const y = toOklab(b);
-  return fromOklab(x.map((v, i) => v + (y[i] - v) * t));
-}
-
-/** Move only perceived lightness until `fg` reaches `min` contrast on `bg` (hue and chroma kept). */
-export function readable(fg, bg, min = 4.5) {
-  if (contrast(fg, bg) >= min) return fg;
-  const [L, A, B] = toOklab(fg);
-  const darker = luminance(bg) > 0.18;
-  for (let step = 1; step <= 100; step++) {
-    const next = fromOklab([Math.min(1, Math.max(0, L + (darker ? -0.01 : 0.01) * step)), A, B]);
-    if (contrast(next, bg) >= min) return next;
-  }
-  return darker ? '#000000' : '#FFFFFF';
-}
-
-function luminance(color) {
-  const [r, g, b] = rgb(color).map((v) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function contrast(a, b) {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((p, q) => q - p);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-function tokens(mode, accent) {
-  const base = mode === 'light' ? LIGHT : DARK;
-  const page = mix(base.page, accent, mode === 'light' ? 0.012 : 0.02);
-  const toward = (amount) => mix(page, mode === 'light' ? mix(base.ink, accent, 0.25) : mix('#FFFFFF', accent, 0.2), amount);
-  return {
-    ground: mix(base.ground, accent, mode === 'light' ? 0.05 : 0.03),
-    page,
-    ink: base.ink,
-    ink2: base.ink2,
-    ink3: base.ink3,
-    accent,
-    accentInk: readable(mode === 'light' ? '#FFFFFF' : '#06080D', accent, 4.5),
-    heading: mode === 'light' ? mix(accent, '#000000', 0.42) : mix(base.ink, accent, 0.38),
-    // Code sits in a well: a shade deeper than the sheet at night, a shade cooler by day.
-    well: mode === 'light' ? toward(0.045) : mix(mix(base.page, base.ground, 0.55), accent, 0.015),
-    surface: toward(mode === 'light' ? 0.035 : 0.04),
-    surface2: toward(mode === 'light' ? 0.075 : 0.085),
-    rule: toward(mode === 'light' ? 0.13 : 0.12),
-    ruleStrong: toward(mode === 'light' ? 0.24 : 0.22),
-    selection: mix(page, accent, mode === 'light' ? 0.22 : 0.34),
-    correct: base.correct,
-    correctSurface: mix(page, base.correct, mode === 'light' ? 0.07 : 0.1),
-    correctRule: mix(page, base.correct, mode === 'light' ? 0.38 : 0.42),
-    plate: '#FFFFFF',
-  };
-}
-
-// Text that must stay readable: [foreground, background, minimum ratio].
-const TEXT_PAIRS = [
-  ['accentInk', 'accent', 4.5],
-  ['ink', 'page', 7],
-  ['ink2', 'page', 7],
-  ['ink3', 'page', 4.5],
-  ['ink', 'surface2', 7],
-  ['ink', 'well', 7],
-  ['ink3', 'well', 4.5],
-  ['ink2', 'surface2', 4.5],
-  ['accent', 'page', 4.5],
-  ['accent', 'surface', 4.5],
-  ['accent', 'surface2', 4.5],
-  ['heading', 'page', 7],
-  ['correct', 'correctSurface', 4.5],
+// Text that must stay readable: [foregrounds, background, minimum ratio].
+const TEXT = [
+  [['ink', 'ink2', 'title', 'heading', 'subheading', 'term'], 'page', 7],
+  [['accent', 'correct', 'ink3'], 'page', 4.5],
+  [['ink'], 'surface', 7],
+  [['ink', 'codeInk'], 'surface2', 7],
+  [['accent', 'ink2', 'term'], 'surface2', 4.5],
+  [['column'], 'columnSurface', 7],
+  [['ink'], 'noteSurface', 7],
+  [['subheading', 'term', 'codeInk'], 'noteSurface', 4.5],
+  [['ink'], 'correctSurface', 7],
+  [['correct', 'term'], 'correctSurface', 4.5],
+  [['ink2'], 'ground', 7],
+  [['ink3', 'subheading'], 'ground', 4.5],
+  [['syntaxText', 'syntaxPunctuation', 'syntaxComment', 'syntaxKeyword', 'syntaxString', 'syntaxNumber',
+    'syntaxFunction', 'syntaxType', 'ink3'], 'well', 4.5],
+  [['accentInk'], 'accent', 4.5],
+  [['ink'], 'selection', 4.5],
+  [['accent'], 'accentSurface', 4.5],
+  [['page'], 'correct', 4.5],
 ];
 
-function css(t) {
-  const name = (k) => `--${k.replace(/[A-Z]/g, (s) => `-${s.toLowerCase()}`)}`;
-  return Object.entries(t).map(([k, v]) => `${name(k)}:${v};`).join('');
-}
-
-/** CSS tokens and browser chrome colors for both themes. */
-export function collectionTheme(collection) {
-  const light = tokens('light', collection.accent.light);
-  const dark = tokens('dark', collection.accent.dark);
-  for (const [mode, t] of [['light', light], ['dark', dark]]) {
-    // Keep the correct-answer hue distinct from the collection accent.
-    const apart = Math.abs(((hue(t.correct) - hue(t.accent) + 540) % 360) - 180);
-    if (apart < 15) throw new Error(`${collection.code} ${mode}: correct-answer hue is ${apart.toFixed(0)}° from the accent (< 15°)`);
-    for (const [fg, bg, min] of TEXT_PAIRS) {
-      const ratio = contrast(t[fg], t[bg]);
-      if (ratio < min) {
-        throw new Error(`${collection.code} ${mode}: ${fg} on ${bg} contrast ${ratio.toFixed(2)} < ${min}`);
-      }
+/** One theme's tokens for an accent, checked against the contrast floors. */
+function tokens(mode, accent, code) {
+  const base = mode === 'dark' ? DARK : LIGHT;
+  const t = {
+    ...base,
+    accent,
+    accentSurface: mix(base.page, accent, mode === 'dark' ? 0.2 : 0.12),
+    accentInk: ['#FFFFFF', DARK.ground].sort((a, b) => contrast(b, accent) - contrast(a, accent))[0],
+    selection: mix(base.page, oklch(0.5, 0.19, SAPPHIRE), mode === 'dark' ? 0.62 : 0.24),
+  };
+  const apart = hueDistance(t.correct, accent);
+  if (apart < 15) throw new Error(`${code} ${mode}: correct-answer hue is ${apart.toFixed(0)}° from the accent (< 15°)`);
+  for (const [foregrounds, background, minimum] of TEXT) {
+    for (const foreground of foregrounds) {
+      const ratio = contrast(t[foreground], t[background]);
+      if (ratio < minimum) throw new Error(`${code} ${mode}: ${foreground} on ${background} contrast ${ratio.toFixed(2)} < ${minimum}`);
     }
   }
-  return {
-    lightCss: css(light),
-    darkCss: css(dark),
-    lightPage: light.ground,
-    darkPage: dark.ground,
-    codeSurface: { light: light.well, dark: dark.well },
-  };
+  return t;
+}
+
+const css = (t) => Object.entries(t)
+  .map(([role, value]) => `--${role.replace(/[A-Z]/g, (s) => `-${s.toLowerCase()}`)}:${value};`)
+  .join('');
+
+/** CSS tokens and browser chrome colors for both themes. */
+export function collectionTheme({ code, accent }) {
+  const light = tokens('light', accent.light, code);
+  const dark = tokens('dark', accent.dark, code);
+  return { lightCss: css(light), darkCss: css(dark), lightGround: light.ground, darkGround: dark.ground };
 }

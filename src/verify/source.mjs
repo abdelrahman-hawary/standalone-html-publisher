@@ -1,7 +1,6 @@
 // Source facts for verification, read with simple Markdown scanning that is independent of the
 // build's parser: words, code listings, TeX, figures, marked answers and correct choices.
 
-
 function scanSource(markdown) {
   const code = [];
   const prose = [];
@@ -86,6 +85,10 @@ function scanMath(prose) {
 export const normTex = (s) => s.replace(/\s+/g, ' ').trim();
 export const words = (s) => s.normalize('NFC').match(/[\p{L}\p{M}\p{N}]+/gu) || [];
 
+// Emphasis may start or end inside a word ("و**النص**"), so its marks go without leaving a gap.
+// Code spans keep their asterisks.
+const EMPHASIS = /`[^`\n]*`|(?<![\\*])(\*{1,3})(?=[^\s*])((?:[^*|\n]|\n(?!\s*(?:\n|[-+>#]|\d+[.)])))+?)(?<=[^\s\\])\1(?!\*)/g;
+
 const previousLine = (lines, i) => {
   for (let j = i - 1; j >= 0; j--) if (lines[j].trim()) return lines[j].trim();
   return '';
@@ -103,6 +106,7 @@ export function sourceFacts(markdown) {
     .replace(/^(\s*>)*\s*\d+[.)]\s/gm, ' ')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, ' $1 ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, ' $1 ')
+    .replace(EMPHASIS, (match, marks, inner) => (marks ? inner : match))
     .replace(/\\([\\`*_{}[\]()#+\-.!$|>])/g, '$1');
   return {
     h1,
@@ -125,10 +129,10 @@ export function checkWords(expected, actual) {
   return null;
 }
 
-// ---------------------------------------------------------------- static file checks
-
+/** Checks on the file itself, before a browser opens it. */
 export function staticChecks(html) {
   const problems = [];
+  if (!/<meta http-equiv="Content-Security-Policy" content="default-src 'none';/.test(html)) problems.push('missing content security policy');
   const resource = /<(?:script|img|iframe|link|source|video|audio|object|embed)\b[^>]*\b(?:src|href|data)\s*=\s*["'](?!data:|#)[^"']+/gi;
   const hits = html.match(resource);
   if (hits) problems.push(`external resource reference: ${hits[0].slice(0, 80)}`);

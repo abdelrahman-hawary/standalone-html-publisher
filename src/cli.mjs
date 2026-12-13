@@ -40,8 +40,10 @@ async function main() {
   const options = parseArgs(rest, COMMANDS[command]);
   const config = loadConfig(options);
   if (command === 'build') await (await import('./build.mjs')).build(config, options);
-  else if (command === 'verify') await (await import('./verify/index.mjs')).verify(config, options);
-  else (await import('./publish.mjs')).publish(config, options);
+  else if (command === 'verify') {
+    const { verify } = await import('./verify/index.mjs');
+    if (!await verify(config, options)) process.exitCode = 1;
+  } else (await import('./publish.mjs')).publish(config, options);
 }
 
 main().catch((error) => {

@@ -1,5 +1,5 @@
-/* Viewer: figures and wide equations open full screen, over a blurred view of the page, with
-   zoom, pan, fit and a readout. Opaque controls keep their contrast over the stage. */
+/* Viewer: figures and wide equations open full screen with zoom, pan, fit and a readout. Opaque
+   controls keep their contrast over the stage. */
 
 .viewer {
   width: 100%;
@@ -22,17 +22,15 @@
 
 .viewer::backdrop {
   background: var(--scrim);
-  -webkit-backdrop-filter: blur(14px) saturate(120%);
-  backdrop-filter: blur(14px) saturate(120%);
 }
 
 .viewer-bar,
 .viewer-pan {
   z-index: 1;
   margin: 0.625rem;
-  border-radius: 1rem;
-  background: var(--page);
-  box-shadow: inset 0 0 0 1px var(--rule), var(--panel-shadow);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-panel);
+  background: var(--surface);
 }
 
 .viewer-bar {
@@ -93,7 +91,7 @@
 
 .viewer-close {
   margin-inline-start: 0.25rem;
-  background: color-mix(in oklab, var(--ink) 8%, transparent) !important;
+  background: var(--hover) !important;
 }
 
 .viewer-tools button[aria-disabled='true'],
@@ -104,7 +102,7 @@
 
 .viewer-tools button:not([aria-disabled='true']):hover,
 .viewer-pan button:not([aria-disabled='true']):hover {
-  background: color-mix(in oklab, var(--ink) 9%, transparent);
+  background: var(--hover);
   color: var(--ink);
 }
 
@@ -146,7 +144,12 @@
   left: 0;
   border-radius: 0.5rem;
   background: var(--plate);
-  box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.6);
+  box-shadow: 0 0 0 1px var(--rule-strong);
+  isolation: isolate;
+}
+
+.viewer-canvas[data-kind='diagram'] {
+  background: var(--diagram-plate);
 }
 
 .viewer-canvas > svg,
@@ -154,10 +157,6 @@
   display: block;
   width: 100%;
   height: 100%;
-}
-
-[data-theme='dark'] .viewer-canvas > :is(svg, img) {
-  filter: var(--plate-filter);
 }
 
 /* Equations are set as text, so zoom changes their font size and they stay sharp. */
@@ -220,5 +219,24 @@
   .viewer-tools button,
   .viewer-pan button {
     min-block-size: 2.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .viewer,
+  .viewer::backdrop {
+    transition: opacity var(--fast) var(--ease-out), display var(--fast) allow-discrete, overlay var(--fast) allow-discrete;
+  }
+
+  .viewer:not([open]),
+  .viewer:not([open])::backdrop {
+    opacity: 0;
+  }
+
+  @starting-style {
+    .viewer[open],
+    .viewer[open]::backdrop {
+      opacity: 0;
+    }
   }
 }

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-const DEFAULT_ACCENT = { light: '#006965', dark: '#78DCCF' };
+const DEFAULT_ACCENT = { light: '#006965', dark: '#4BD0C9' };
 
 export function isWithin(parent, file) {
   const relative = path.relative(parent, file);
@@ -26,10 +26,17 @@ const text = (value, label) => {
   return value;
 };
 
+function record(value, label) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${label} must be an object`);
+  return value;
+}
+
 const list = (value, label) => {
   if (!Array.isArray(value)) throw new Error(`${label} must be an array`);
   return value;
 };
+
+const records = (value, label) => list(value, label).map((item, i) => record(item, `${label}[${i}]`));
 
 export const ENGINES = ['chromium', 'firefox', 'webkit'];
 
@@ -56,10 +63,13 @@ export function loadConfig({ config, library, out } = {}) {
   } catch (error) {
     throw new Error(`Configuration is not valid JSON (${file}): ${error.message}`);
   }
+  record(raw, 'Configuration');
+  if (raw.publish !== undefined) record(raw.publish, 'publish');
+  if (raw.mathBreaks !== undefined) record(raw.mathBreaks, 'mathBreaks');
   const root = path.resolve(path.dirname(file), library || process.env.PUBLISHER_LIBRARY_ROOT || raw.root || '.');
   const source = relativeLocation(raw.source || 'content', 'source');
   const destination = relativeLocation(raw.destination || 'published', 'destination');
-  const collections = list(raw.collections ?? [{}], 'collections').map((entry) => {
+  const collections = records(raw.collections ?? [{}], 'collections').map((entry) => {
     const code = text(entry.code ?? 'DOCS', 'collection code');
     const title = text(entry.title ?? 'Documents', 'collection title');
     const directory = relativeLocation(entry.directory ?? '', 'collection directory', { empty: true });
@@ -67,7 +77,7 @@ export function loadConfig({ config, library, out } = {}) {
     for (const mode of ['light', 'dark']) {
       if (!/^#[\dA-F]{6}$/i.test(accent[mode])) throw new Error(`${code} ${mode} accent must be a six-digit hex color`);
     }
-    const rules = list(entry.rules ?? [], 'collection rules').map((rule) => ({
+    const rules = records(entry.rules ?? [], 'collection rules').map((rule) => ({
       pattern: new RegExp(text(rule.match, 'rule match'), 'u'),
       folder: rule.folder ?? '',
       name: rule.name == null ? null : text(rule.name, 'rule name'),
@@ -80,27 +90,33 @@ export function loadConfig({ config, library, out } = {}) {
   }
   const sources = collections.map(c => path.join(root, c.directory, source));
   const destinations = collections.map(c => path.join(root, c.directory, destination));
-  if (new Set(sources).size !== sources.length || destinations.some(to => sources.some(from => isWithin(from, to) || isWithin(to, from)))) {
-    throw new Error('Source directories must be distinct and must not overlap publication directories');
+  const directories = [...sources, ...destinations];
+  if (directories.some((dir, i) => directories.some((other, j) => i !== j && isWithin(dir, other)))) {
+    throw new Error('Source and publication directories must not overlap');
   }
   const mathBreaks = Object.fromEntries(['display', 'inline'].map(kind => [
     kind,
-    list(raw.mathBreaks?.[kind] ?? [], `mathBreaks.${kind}`).map(({ from, to }) => ({
-      from: text(from, 'math breakpoint source'),
-      to: text(to, 'math breakpoint replacement'),
+    records(raw.mathBreaks?.[kind] ?? [], `mathBreaks.${kind}`).map(point => ({
+      from: text(point.from, 'math breakpoint source'),
+      to: text(point.to, 'math breakpoint replacement'),
     })),
   ]));
   const language = raw.language ?? 'en';
-  if (!/^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i.test(language)) throw new Error('Set language to a BCP 47 language tag');
+  let direction;
+  try {
+    direction = new Intl.Locale(language).getTextInfo().direction;
+  } catch {
+    throw new Error('Set language to a BCP 47 language tag');
+  }
   const settingsKey = raw.settingsKey ?? 'standalone-html-publisher';
   if (!/^[\w-]+$/.test(settingsKey)) throw new Error('Set settingsKey to letters, digits, hyphens, or underscores');
-  const required = list(raw.publish?.engines ?? ['chromium', 'firefox', 'webkit'], 'publish.engines');
+  const required = list(raw.publish?.engines ?? ENGINES, 'publish.engines');
   if (!required.length || required.some((engine) => !ENGINES.includes(engine))) {
     throw new Error(`publish.engines must list one or more of: ${ENGINES.join(', ')}`);
   }
   const stage = path.resolve(out || process.env.PUBLISHER_STAGE || (raw.stage ? path.resolve(path.dirname(file), raw.stage) : defaultStage(file)));
   return {
-    file, root, source, destination, collections, language, settingsKey, mathBreaks, stage,
+    file, root, source, destination, collections, language, direction, settingsKey, mathBreaks, stage,
     requiredEngines: [...new Set(required)],
     author: raw.author == null ? '' : text(raw.author, 'author'),
     attribution: raw.attribution == null ? '' : text(raw.attribution, 'attribution'),

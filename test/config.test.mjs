@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { loadConfig } from '../src/config.mjs';
 import { checkOutputRoot, discoverDocuments, parseHeading } from '../src/collection.mjs';
+import { sourceFacts } from '../src/verify/source.mjs';
 
 function fixture(t, settings, names = ['guide.md']) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'publisher-config-test-'));
@@ -125,4 +126,77 @@ test('failed preparation preserves installed bytes, removes partials and permits
   assert.equal(fs.readFileSync(path.join(target, 'old.html'), 'utf8'), 'original');
   writeFiles(target, [['old.html', 'changed']]);
   assert.equal(fs.readFileSync(path.join(target, 'old.html'), 'utf8'), 'changed');
+});
+
+test('the document language sets the page direction', (t) => {
+  const direction = (language) => loadConfig({ config: fixture(t, { language }).config }).direction;
+  assert.deepEqual(['en', 'ar', 'ar-EG', 'he'].map(direction), ['ltr', 'rtl', 'rtl', 'rtl']);
+  assert.throws(() => direction('not a tag'), /BCP 47/);
+});
+
+test('a separator the heading pattern leaves in front is not part of the title', () => {
+  const doc = { srcPath: 'x.md', labelOverride: '', collection: { code: 'AB101' } };
+  const pattern = /^(?<code>[A-Z]{2}\d{3})\s+(?<title>.+)$/;
+  assert.equal(parseHeading('AB101 · Chapter 04 — Circuits', doc, pattern).title, 'Chapter 04 — Circuits');
+  assert.equal(parseHeading('AB101 -40 to 85 °C', doc, pattern).title, '-40 to 85 °C');
+});
+
+test('emphasis inside a word does not split it when the source is checked', () => {
+  const read = (text) => sourceFacts(`# T\n\n${text}`).words;
+  assert.deepEqual(read('و**النص** و*original* هنا'), ['والنص', 'وoriginal', 'هنا']);
+  assert.deepEqual(read('`a*b*c` and 2*3'), ['a', 'b', 'c', 'and', '2', '3']);
+});
+
+test('invalid records and nested collection layouts fail before discovery', t => {
+  for (const settings of [null, [], { collections: [null] }, { collections: [{ rules: [null] }] },
+    { mathBreaks: { display: [null] } }, { publish: [] }]) {
+    assert.throws(() => loadConfig(fixture(t, settings)), /must be an object/);
+  }
+  for (const directory of ['published/sub', 'content/sub']) {
+    const collections = [{ code: 'A' }, { code: 'B', directory }];
+    assert.throws(() => loadConfig(fixture(t, { collections })), /overlap/);
+  }
+});
+
+test('a full build only retires unchanged, previously staged pages', async t => {
+  const { writeBuildFiles, writeFiles, writeManifest } = await import('../src/stage.mjs');
+  const { root, config: file } = fixture(t, {}, ['guide.md', 'retired.md']);
+  const stage = path.join(root, 'stage');
+  const config = loadConfig({ config: file, out: stage });
+  const docs = discoverDocuments(config, stage);
+  writeFiles(stage, docs.map(doc => [doc.outRel, doc.baseName]));
+  writeManifest(config, docs, { generator: 'test' });
+  fs.unlinkSync(docs[1].srcPath);
+  const rebuild = () => writeBuildFiles(config, [[docs[0].outRel, 'current']], true);
+  const stray = path.join(stage, 'published', 'private.html');
+  fs.writeFileSync(stray, 'unrelated');
+  // A partial build must never add someone else's files to a new manifest.
+  assert.throws(() => writeBuildFiles(config, [[docs[0].outRel, 'partial']], false), /unmanaged or edited.*private.html/);
+  assert.throws(rebuild, /unmanaged or edited.*private.html/);
+  assert.equal(fs.readFileSync(stray, 'utf8'), 'unrelated');
+  assert.equal(fs.readFileSync(docs[0].outPath, 'utf8'), 'guide');
+  fs.unlinkSync(stray);
+  writeBuildFiles(config, [[docs[0].outRel, 'partial']], false);
+  assert.equal(fs.readFileSync(docs[1].outPath, 'utf8'), 'retired');
+  fs.appendFileSync(docs[1].outPath, '!');
+  assert.throws(rebuild, /unmanaged or edited.*retired.html/);
+  fs.writeFileSync(docs[1].outPath, 'retired');
+  rebuild();
+  assert.equal(fs.readFileSync(docs[0].outPath, 'utf8'), 'current');
+  assert.equal(fs.existsSync(docs[1].outPath), false);
+});
+
+test('a failed full verification revokes the earlier pass for that engine only', async t => {
+  const { writeFiles, writeManifest, writeStamp, readStamp } = await import('../src/stage.mjs');
+  const { verify } = await import('../src/verify/index.mjs');
+  const { root, config: file } = fixture(t, {});
+  const config = loadConfig({ config: file, out: path.join(root, 'stage') });
+  const docs = discoverDocuments(config, config.stage);
+  writeFiles(config.stage, [[docs[0].outRel, '<h1>Incomplete output</h1>']]);
+  const manifest = writeManifest(config, docs, { generator: 'test' });
+  for (const engine of ['chromium', 'webkit']) writeStamp(config, manifest, { engine, version: '1', documents: 1 });
+  t.mock.method(console, 'log', () => {});
+  assert.equal(await verify(config), false);
+  assert.equal(readStamp(config, 'chromium'), null);
+  assert.equal(readStamp(config, 'webkit').digest, manifest.digest);
 });

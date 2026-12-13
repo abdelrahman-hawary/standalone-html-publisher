@@ -15,24 +15,27 @@ const vendored = (file) => path.join(FONT_DIR, file);
 const fontsource = (pkg, file) => path.join(path.dirname(require.resolve(`${pkg}/package.json`)), 'files', file);
 const KATEX_CSS = require.resolve('katex/dist/katex.min.css');
 
-const face = (family, weight, style, file, extra = {}) => ({ family, weight, style, file, ...extra });
+// `whole` embeds the file as it is: KaTeX positions glyphs by the metrics of its complete fonts.
+const face = (family, weight, style, file, { whole = false } = {}) => ({ family, weight, style, file, whole });
 
-// Reading faces. The stylesheet uses Inter 400/600 (+ italic), Source Serif 4 600 and JetBrains Mono 400.
+// Reading faces. The stylesheet uses Inter 400/600 (+ italic), Source Serif 4 400/600 (+ italic) and JetBrains Mono 400.
 const INTER = [
   face('Inter', 400, 'normal', vendored('Inter-Regular.ttf')),
-  face('Inter', 400, 'italic', vendored('Inter-Italic.ttf'), { when: 'italic' }),
+  face('Inter', 400, 'italic', vendored('Inter-Italic.ttf')),
   face('Inter', 600, 'normal', vendored('Inter-SemiBold.ttf')),
 ];
 // Running text and section headings: Source Serif 4 static instances (hinted). The variable
 // TTF renders with uneven letter spacing in Chromium on Linux, so it is not used.
 const SERIF_SCRIPTS = ['latin', 'latin-ext', 'greek'];
-const serif = (weight, style, extra) =>
+const serif = (weight, style) =>
   SERIF_SCRIPTS.map((script) =>
-    face('Source Serif 4', weight, style, fontsource('@fontsource/source-serif-4', `source-serif-4-${script}-${weight}-${style}.woff2`), extra));
+    face('Source Serif 4', weight, style, fontsource('@fontsource/source-serif-4', `source-serif-4-${script}-${weight}-${style}.woff2`)));
 const SERIF = [serif(400, 'normal'), serif(600, 'normal')];
-const SERIF_ITALIC = serif(400, 'italic', { when: 'italic' });
+const SERIF_ITALIC = serif(400, 'italic');
 const MONO = face('JetBrains Mono', 400, 'normal', vendored('JetBrainsMono-Regular.otf'));
-const ARABIC = face('Vazirmatn', 400, 'normal', fontsource('@fontsource/vazirmatn', 'vazirmatn-arabic-400-normal.woff2'), { when: 'arabic' });
+// Arabic has its own bold: a synthesized one smears the joined letters.
+const ARABIC = [400, 600].map((weight) =>
+  face('Vazirmatn', weight, 'normal', fontsource('@fontsource/vazirmatn', `vazirmatn-arabic-${weight}-normal.woff2`)));
 // Symbols Inter lacks, and a monospaced fallback so traces and tables in code stay aligned.
 const SYMBOLS = face('Notes Symbols', 400, 'normal', vendored('NotoSansMath-Regular.ttf'));
 const MONO_FALLBACK = face('Notes Mono Fallback', 400, 'normal', vendored('DejaVuSansMono.ttf'));
@@ -49,8 +52,8 @@ const FIGURE_FAMILIES = {
 const FIGURE_FILL = { 400: 'DejaVuSans.ttf', 600: 'DejaVuSans-Bold.ttf', 700: 'DejaVuSans-Bold.ttf' };
 
 // Interface strings that do not come from the sources.
-const UI_TEXT = 'Contents sections Reading settings Theme Auto Light Dark Text size Smaller Larger Hide answers Show answer solution Show solution Copy Copied Code Expand figure Inspect Fit Zoom Equation Back to the top Scroll sideways to see the full figure 0123456789%·–−+ ✓ Aa';
-const ARABIC_RE = /[؀-ۿ]/;
+const UI_TEXT = 'Contents sections Reading settings Theme Auto Light Dark Text size Smaller Larger Hide answers Show answer solution Show solution Copy Copied Selected Code Expand figure Inspect Fit Zoom Equation Back to the top Scroll sideways to see the full figure 0123456789%·–−+ ✓ Aa';
+const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFC]/;
 const license = (file) => path.join(FONT_DIR, 'licenses', file);
 const packageLicense = (name) => path.join(path.dirname(require.resolve(`${name}/package.json`)), 'LICENSE');
 
@@ -166,13 +169,18 @@ export async function loadFonts({ proseText, codeText, figureText }) {
   ];
 
   const css = { text: [], italic: [], arabic: [], figures: new Map() };
-  for (const f of INTER) (f.when ? css.italic : css.text).push(await embed(f, text));
+  for (const f of INTER) (f.style === 'italic' ? css.italic : css.text).push(await embed(f, text));
   for (const files of SERIF) css.text.push(...(await embedSplit(files, text)));
   css.italic.push(...(await embedSplit(SERIF_ITALIC, text)));
   css.text.push(await embed(MONO, code));
   if (symbolChars.length) css.text.push(await embed(SYMBOLS, symbolChars));
   if (monoChars.length) css.text.push(await embed(MONO_FALLBACK, monoChars));
-  css.arabic.push(await embed({ ...ARABIC, whole: true }, []));
+  const arabic = [...new Set(proseText + codeText)].filter((ch) => ARABIC_RE.test(ch));
+  if (arabic.length) {
+    const drawn = await coverageOf(ARABIC[0].file, arabic);
+    unprintable.push(...arabic.filter((ch) => !drawn.has(ch.codePointAt(0))).map((ch) => `Arabic "${ch}"`));
+    for (const f of ARABIC) css.arabic.push(await embed(f, arabic));
+  }
 
   for (const [family, files] of Object.entries(FIGURE_FAMILIES)) {
     const rules = [];
@@ -213,22 +221,22 @@ export async function loadFonts({ proseText, codeText, figureText }) {
   const dejavu = notice(license('DejaVu-LICENSE.txt'));
   const liberation = notice(license('LiberationSans-LICENSE.txt'));
   const openSans = notice(license('OpenSans-LICENSE.txt'));
-  const arabic = notice(packageLicense('@fontsource/vazirmatn'));
+  const arabicNotice = notice(packageLicense('@fontsource/vazirmatn'));
   const math = notice(packageLicense('katex'));
 
   return {
     /** Include only the relevant runtime license texts with each standalone page. */
-    forPage({ html, hasMath, hasArabic }) {
+    forPage({ html, hasMath, hasArabic, hasItalic }) {
       const parts = [...css.text];
       const notices = [...common];
-      if (/<em>/.test(html)) parts.push(...css.italic);
+      if (hasItalic) parts.push(...css.italic);
       if (hasArabic) parts.push(...css.arabic);
       const familiesInFigures = [...figureFamiliesIn(html)].filter(family => css.figures.has(family));
       for (const family of familiesInFigures) parts.push(css.figures.get(family));
       if (monoChars.length || familiesInFigures.length) notices.push(dejavu);
       if (familiesInFigures.some(family => family === 'Liberation Sans' || family === 'Helvetica')) notices.push(liberation);
       if (familiesInFigures.includes('Open Sans')) notices.push(openSans);
-      if (hasArabic) notices.push(arabic);
+      if (hasArabic) notices.push(arabicNotice);
       if (hasMath) {
         const tokens = classTokens(html);
         const families = new Set(['KaTeX_Main', 'KaTeX_Math']);
