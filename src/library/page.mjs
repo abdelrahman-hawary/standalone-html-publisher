@@ -1,15 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { icon, ICON_NOTICE } from '../render/icons.mjs';
 import { escapeHtml, hasArabic } from '../render/html.mjs';
 import { loadFonts } from '../render/fonts.mjs';
 import { collectionTheme } from '../render/theme.mjs';
-import { sha256 } from '../stage.mjs';
+import { contentPolicy } from '../render/policy.mjs';
+import { readStagedDocument } from '../stage.mjs';
 import { SIGNATURE } from './publication.mjs';
 
 const asset = name => fs.readFileSync(path.join(import.meta.dirname, name), 'utf8');
-const scriptHash = script => `'sha256-${createHash('sha256').update(script).digest('base64')}'`;
 
 // No filenames, absolute paths, document bodies or reader code in the catalog. The picker
 // supplies the actual pages. An exact byte match is required before parsing any of them.
@@ -17,12 +16,10 @@ export async function renderLibrary(config, docs, manifest) {
   const scripts = new Set();
   const titles = [];
   const entries = docs.map(doc => {
-    const bytes = fs.readFileSync(doc.outPath);
-    const digest = sha256(bytes);
-    if (manifest.files[doc.outRel.split(path.sep).join('/')] !== digest) throw new Error('Unverified library input.');
+    const { bytes, digest } = readStagedDocument(config, manifest, doc.outRel);
     const html = bytes.toString('utf8');
     titles.push(html.match(/<title>(.*?)<\/title>/s)?.[1] || '');
-    for (const [, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) scripts.add(scriptHash(code));
+    for (const [, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) scripts.add(code);
     const { dark, light } = doc.collection.accent;
     return [digest, bytes.length, dark, light];
   });
@@ -31,8 +28,8 @@ export async function renderLibrary(config, docs, manifest) {
   const { fontCss, notices } = fonts.forPage({ html: '', hasArabic: hasArabic(proseText) });
   const theme = collectionTheme({ code: 'Library', accent: { dark: '#9DBBFF', light: '#36569B' } });
   const script = asset('library.js');
-  scripts.add(scriptHash(script));
-  const policy = `default-src 'none'; script-src ${[...scripts].join(' ')}; frame-src 'self'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'`;
+  scripts.add(script);
+  const policy = contentPolicy(scripts, { frames: true });
   return `${SIGNATURE}
 <html lang="en" data-settings="${escapeHtml(config.settingsKey)}">
 <head>

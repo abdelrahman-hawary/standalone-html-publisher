@@ -1,9 +1,9 @@
 // One self-contained HTML page per document: inline fonts, styles, figures and the reader script.
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { escapeHtml as esc, textDirection } from './html.mjs';
 import { icon, ICON_NOTICE } from './icons.mjs';
+import { contentPolicy } from './policy.mjs';
 
 const readerFile = (...name) => fs.readFileSync(path.join(import.meta.dirname, '..', 'reader', ...name), 'utf8');
 const stylesheets = (...names) => names.map((name) => readerFile('styles', `${name}.css`)).join('\n');
@@ -80,15 +80,6 @@ const VIEWER_DIALOG = `<dialog class="viewer" lang="en" dir="ltr" aria-labelledb
 
 // Offered by the reader script below an equation too wide for the sheet.
 const INSPECT_TEMPLATE = `<template data-inspect-template><button type="button" class="math-inspect" data-inspect-math aria-haspopup="dialog">${icon('maximize-2', 15)}<span>Inspect equation</span></button></template>`;
-
-/**
- * Allow exactly the two scripts written below and inline data; everything else, including every
- * network request, is refused by the reader's browser.
- */
-function contentPolicy(scripts) {
-  const hashes = scripts.map((script) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`);
-  return `default-src 'none'; script-src ${hashes.join(' ')}; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'`;
-}
 
 /**
  * Width of the reading sheet in body-text ems: the prose measure plus the margin for hanging

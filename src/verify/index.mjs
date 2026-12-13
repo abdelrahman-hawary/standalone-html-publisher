@@ -134,7 +134,6 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
           if (width >= 768 && scale === 100 && m.mathOverflow) fail(`${at}: ${m.mathOverflow} equation(s) need sideways scrolling`);
           if (m.sheetOverflow > 0.5) fail(`${at}: the reading sheet extends past the viewport by ${m.sheetOverflow.toFixed(1)}px`);
           if (m.minLabel < 10.9) fail(`${at}: figure labels render at ${m.minLabel.toFixed(1)}px`);
-          if (m.inspectors) stats.inspect = (stats.inspect || 0) + 1;
           if (m.smallestMath < 0.85) fail(`${at}: an equation was set at ${(m.smallestMath * 100).toFixed(0)}% of the body text`);
           if (theme === 'light') {
             stats.mathOverflow[`${width}@${scale}`] = m.mathOverflow;

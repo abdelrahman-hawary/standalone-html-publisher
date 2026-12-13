@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { loadConfig } from '../src/config.mjs';
 import { checkOutputRoot, discoverDocuments, parseHeading } from '../src/collection.mjs';
+import { writeFiles } from '../src/output.mjs';
 import { sourceFacts } from '../src/verify/source.mjs';
 
 function fixture(t, settings, names = ['guide.md']) {
@@ -38,7 +39,7 @@ test('filename rules cannot escape the destination or conflict', (t) => {
 
 test('publication installs only a complete stage verified by every required engine', async (t) => {
   const { publish } = await import('../src/publish.mjs');
-  const { writeFiles, writeManifest, writeStamp, readManifest } = await import('../src/stage.mjs');
+  const { MANIFEST, writeManifest, writeStamp, readManifest, readStagedDocument } = await import('../src/stage.mjs');
   const { config: file, root } = fixture(t, { destination: 'site', publish: { engines: ['chromium', 'webkit'] } }, ['a.md', 'nested/b.md']);
   const stage = path.join(root, 'stage');
   const config = loadConfig({ config: file, out: stage });
@@ -50,6 +51,9 @@ test('publication installs only a complete stage verified by every required engi
   writeStamp(config, manifest, { engine: 'chromium', version: '1', documents: 2 });
   assert.throws(() => publish(config), /Not verified for this build in: webkit/);
   writeStamp(config, manifest, { engine: 'webkit', version: '1', documents: 2 });
+  writeFiles(stage, [[MANIFEST, JSON.stringify({ ...manifest, documents: 1 })]]);
+  assert.throws(() => publish(config), /Staged files changed/);
+  writeFiles(stage, [[MANIFEST, JSON.stringify(manifest)]]);
 
   // HTML in the collection without a source is reported, and removed only on request.
   fs.mkdirSync(path.join(root, 'site'), { recursive: true });
@@ -61,11 +65,12 @@ test('publication installs only a complete stage verified by every required engi
 
   // Changing a staged file after the build invalidates the stage.
   fs.appendFileSync(path.join(stage, 'site', 'a.html'), ' ');
+  assert.throws(() => readStagedDocument(config, manifest, corpus[0].outRel), /changed before use/);
   assert.throws(() => readManifest(config), /changed after the build/);
 });
 
 test('a verified stage expires when a source, figure or configuration changes', async t => {
-  const { writeFiles, writeManifest, readManifest } = await import('../src/stage.mjs');
+  const { writeManifest, readManifest } = await import('../src/stage.mjs');
   const { config: file, root } = fixture(t, {});
   const stage = path.join(root, 'stage');
   const config = loadConfig({ config: file, out: stage });
@@ -92,8 +97,7 @@ test('inventory rejects redirected output and stages inside published folders', 
   assert.throws(() => listExistingNotes(config, root), /output directory/);
 });
 
-test('file installation rejects paths outside the destination before writing', async t => {
-  const { writeFiles } = await import('../src/stage.mjs');
+test('file installation rejects paths outside the destination before writing', t => {
   const { root } = fixture(t, {});
   assert.throws(() => writeFiles(path.join(root, 'site'), [['../escape.html', 'bad']]), /relative path/);
   assert.equal(fs.existsSync(path.join(root, 'escape.html')), false);
@@ -101,7 +105,7 @@ test('file installation rejects paths outside the destination before writing', a
 
 test('publication rejects a stamp copied from a different browser or document count', async t => {
   const { publish } = await import('../src/publish.mjs');
-  const { writeFiles, writeManifest, writeStamp } = await import('../src/stage.mjs');
+  const { writeManifest, writeStamp } = await import('../src/stage.mjs');
   const { root, config: file } = fixture(t, { publish: { engines: ['webkit'] } });
   const stage = path.join(root, 'stage');
   const config = loadConfig({ config: file, out: stage });
@@ -116,16 +120,18 @@ test('publication rejects a stamp copied from a different browser or document co
   assert.equal(fs.existsSync(path.join(root, 'published')), false);
 });
 
-test('failed preparation preserves installed bytes, removes partials and permits retry', async t => {
-  const { writeFiles } = await import('../src/stage.mjs');
+test('failed preparation preserves installed bytes, removes partials and permits retry', t => {
   const { root } = fixture(t, {});
   const target = path.join(root, 'site');
+  const file = path.join(target, 'old.html');
   writeFiles(target, [['old.html', 'original']]);
+  if (process.platform !== 'win32') fs.chmodSync(file, 0o664);
   assert.throws(() => writeFiles(target, [['old.html', 'changed'], ['old.html/x.html', 'x']]), /Installed 0/);
   assert.deepEqual(fs.readdirSync(target), ['old.html']);
-  assert.equal(fs.readFileSync(path.join(target, 'old.html'), 'utf8'), 'original');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'original');
   writeFiles(target, [['old.html', 'changed']]);
-  assert.equal(fs.readFileSync(path.join(target, 'old.html'), 'utf8'), 'changed');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'changed');
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o664);
 });
 
 test('the document language sets the page direction', (t) => {
@@ -159,7 +165,7 @@ test('invalid records and nested collection layouts fail before discovery', t =>
 });
 
 test('a full build only retires unchanged, previously staged pages', async t => {
-  const { writeBuildFiles, writeFiles, writeManifest } = await import('../src/stage.mjs');
+  const { writeBuildFiles, writeManifest } = await import('../src/stage.mjs');
   const { root, config: file } = fixture(t, {}, ['guide.md', 'retired.md']);
   const stage = path.join(root, 'stage');
   const config = loadConfig({ config: file, out: stage });
@@ -187,7 +193,7 @@ test('a full build only retires unchanged, previously staged pages', async t => 
 });
 
 test('a failed full verification revokes the earlier pass for that engine only', async t => {
-  const { writeFiles, writeManifest, writeStamp, readStamp } = await import('../src/stage.mjs');
+  const { writeManifest, writeStamp, readStamp } = await import('../src/stage.mjs');
   const { verify } = await import('../src/verify/index.mjs');
   const { root, config: file } = fixture(t, {});
   const config = loadConfig({ config: file, out: path.join(root, 'stage') });

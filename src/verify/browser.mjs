@@ -129,7 +129,6 @@ export async function layoutMetrics(page, theme, scale) {
         parseFloat(getComputedStyle(document.querySelector('.sheet')).fontSize),
       // The sheet never shrinks the prose measure below what the viewport allows.
       sheetOverflow: document.querySelector('.sheet').getBoundingClientRect().right - vw,
-      inspectors: [...document.querySelectorAll('.math-inspect')].filter((b) => !b.hidden && b.offsetParent !== null).length,
     };
   });
 }

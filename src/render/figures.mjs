@@ -174,13 +174,13 @@ export class FigureRenderer {
     this.fontCss = fontCss;
     this.browser = null;
     this.page = null;
+    this.mermaidLoaded = false;
   }
 
   async start() {
     this.browser = await chromium.launch({ headless: true });
     this.page = await this.browser.newPage({ viewport: { width: 2000, height: 1200 }, offline: true });
     await this.page.setContent(`<!doctype html><meta charset="utf-8"><style>${this.fontCss}</style><body><div id="measure"></div></body>`);
-    await this.page.addScriptTag({ path: MERMAID_JS });
     await this.page.evaluate(() => document.fonts.ready);
   }
 
@@ -220,6 +220,10 @@ export class FigureRenderer {
 
   async mermaid(code, scope, accent) {
     if (!this.page) await this.start();
+    if (!this.mermaidLoaded) {
+      await this.page.addScriptTag({ path: MERMAID_JS });
+      this.mermaidLoaded = true;
+    }
     const raw = await this.page.evaluate(
       async ({ source, id, accent: a }) => {
         window.mermaid.initialize({
@@ -261,6 +265,7 @@ export class FigureRenderer {
     await this.browser?.close();
     this.browser = null;
     this.page = null;
+    this.mermaidLoaded = false;
   }
 }
 

@@ -377,10 +377,9 @@ export async function createRenderer({ figures, mathBreaks = { display: [], inli
 
   /** Render one Markdown document. The collection accent tints Mermaid diagrams. */
   return async function render({ markdown, srcPath, sourceRoot, accent }) {
+    const mdDir = path.dirname(srcPath);
     const env = {
       srcPath,
-      mdDir: path.dirname(srcPath),
-      sourceRoot,
       heading: '',
       language,
       direction,
@@ -399,7 +398,7 @@ export async function createRenderer({ figures, mathBreaks = { display: [], inli
         images += 1;
         number += 1;
         const { src, alt } = t.meta;
-        env.figureHtml.set(i, await renderImage({ mdDir: env.mdDir, sourceRoot, src, alt, index: images, number, renderer: figures }));
+        env.figureHtml.set(i, await renderImage({ mdDir, sourceRoot, src, alt, index: images, number, renderer: figures }));
       } else if (t.type === 'fence' && t.info.trim().toLowerCase() === 'mermaid') {
         diagrams += 1;
         number += 1;

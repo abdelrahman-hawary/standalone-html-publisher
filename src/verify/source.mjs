@@ -18,7 +18,7 @@ function scanSource(markdown) {
       }
       continue;
     }
-    if (m && m[3] !== undefined && /^\s*(`{3,}|~{3,})/.test(line)) {
+    if (m) {
       fence = { marker: m[2], lang: m[3].toLowerCase(), indent: m[1].length };
       continue;
     }

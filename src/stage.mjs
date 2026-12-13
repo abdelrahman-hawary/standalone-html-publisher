@@ -3,9 +3,10 @@
 // manifest; publication installs exactly the stamped bytes and checks them again in place.
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
-import { ENGINES, relativeLocation } from './config.mjs';
+import { createHash } from 'node:crypto';
+import { ENGINES } from './config.mjs';
 import { checkOutputRoot, listExistingNotes, sourceFiles } from './collection.mjs';
+import { writeFiles } from './output.mjs';
 
 export const MANIFEST = 'publisher-manifest.json';
 const checks = [...ENGINES, 'library'];
@@ -15,6 +16,7 @@ function stampFile(name) {
 }
 
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const manifestPath = relative => relative.split(path.sep).join('/');
 
 function readJson(file) {
   try {
@@ -43,58 +45,23 @@ export function inputDigest(config, entries = sourceFiles(config)) {
 }
 
 /** Hash every HTML file the stage holds for this configuration. */
-function hashStage(config, stage = config.stage) {
+function hashStage(config) {
+  const { stage } = config;
   const files = {};
   for (const relative of listExistingNotes(config, stage)) {
-    files[relative.split(path.sep).join('/')] = sha256(fs.readFileSync(path.join(stage, relative)));
+    files[manifestPath(relative)] = sha256(fs.readFileSync(path.join(stage, relative)));
   }
   return files;
 }
 
-/**
- * Prepare every file before replacing any, then rename each into place. A failed rename leaves
- * the earlier files installed and the rest untouched; the same stage can be installed again.
- */
-export function writeFiles(root, outputs) {
-  fs.mkdirSync(root, { recursive: true });
-  const rootPath = fs.realpathSync(root);
-  const prepared = [];
-  let written = 0;
-  try {
-    for (const [relative, content] of outputs) {
-      relativeLocation(relative.split(path.sep).join('/'), 'output file');
-      const file = path.join(root, relative);
-      const dir = path.dirname(file);
-      // Refuse output folders redirected through a symbolic link.
-      let parent = root;
-      for (const component of path.dirname(relative).split(path.sep)) {
-        parent = path.join(parent, component);
-        if (!fs.existsSync(parent)) fs.mkdirSync(parent);
-        if (!fs.lstatSync(parent).isDirectory()) throw new Error(`Not an output directory: ${parent}`);
-      }
-      if (fs.realpathSync(dir) !== path.join(rootPath, path.dirname(relative))) {
-        throw new Error(`Output directory escapes ${root}: ${dir}`);
-      }
-      const existing = fs.lstatSync(file, { throwIfNoEntry: false });
-      if (existing && !existing.isFile()) throw new Error(`Not a regular output file: ${file}`);
-      const temporary = path.join(dir, `.publisher-${randomUUID()}.partial`);
-      const handle = fs.openSync(temporary, 'wx', existing ? existing.mode & 0o777 : 0o644);
-      prepared.push({ file, temporary });
-      try {
-        fs.writeFileSync(handle, content);
-      } finally {
-        fs.closeSync(handle);
-      }
-    }
-    for (const { file, temporary } of prepared) {
-      fs.renameSync(temporary, file);
-      written++;
-    }
-  } catch (error) {
-    throw new Error(`Installed ${written}/${outputs.length} files: ${error.message}`, { cause: error });
-  } finally {
-    for (const { temporary } of prepared.slice(written)) fs.rmSync(temporary, { force: true });
+/** Check the exact bytes a caller will use, even if the file changed after readManifest. */
+export function readStagedDocument(config, manifest, relative) {
+  const bytes = fs.readFileSync(path.join(config.stage, relative));
+  const digest = sha256(bytes);
+  if (digest !== manifest.files[manifestPath(relative)]) {
+    throw new Error(`Stage changed before use: ${relative}. Rebuild and verify again.`);
   }
+  return { bytes, digest };
 }
 
 /** Files that differ from the expected inventory: [unexpected, missing]. */
@@ -111,7 +78,7 @@ export function writeBuildFiles(config, outputs, full) {
   if (untouched.length) {
     const previous = readJson(path.join(stage, MANIFEST));
     for (const relative of untouched) {
-      const key = relative.split(path.sep).join('/');
+      const key = manifestPath(relative);
       if (previous?.config !== config.file || previous.files?.[key] !== sha256(fs.readFileSync(path.join(stage, relative)))) {
         throw new Error(`Found unmanaged or edited file: ${relative}. Use a separate --out directory.`);
       }
@@ -149,12 +116,15 @@ export function writeManifest(config, corpus, meta) {
 export function readManifest(config) {
   checkOutputRoot(config, config.stage);
   const manifest = readJson(path.join(config.stage, MANIFEST));
-  if (!manifest?.files) throw new Error(`No build manifest in ${config.stage}. Run the build first.`);
+  if (!manifest?.files || typeof manifest.files !== 'object' || Array.isArray(manifest.files)) {
+    throw new Error(`No build manifest in ${config.stage}. Run the build first.`);
+  }
   if (manifest.inputs !== inputDigest(config)) {
     throw new Error('Build inputs changed or the manifest is outdated. Run a full build and verify again.');
   }
   const current = hashStage(config);
-  if (digestOf(current) !== manifest.digest || digestOf(manifest.files) !== manifest.digest) {
+  if (manifest.documents !== Object.keys(current).length ||
+      digestOf(current) !== manifest.digest || digestOf(manifest.files) !== manifest.digest) {
     throw new Error(`Staged files changed after the build in ${config.stage}. Rebuild before verifying or publishing.`);
   }
   return manifest;
@@ -168,4 +138,9 @@ export function writeStamp(config, manifest, result) {
 
 export function readStamp(config, engine) {
   return readJson(path.join(config.stage, stampFile(engine)));
+}
+
+export function stampMatches(stamp, manifest, engine) {
+  return stamp?.engine === engine && stamp.documents === manifest.documents &&
+    stamp.digest === manifest.digest && stamp.inputs === manifest.inputs;
 }

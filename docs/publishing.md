@@ -45,7 +45,7 @@ Pass `--config FILE` or set `PUBLISHER_CONFIG` to choose a config explicitly. Wi
 
 Start each file with an H1. Use headings for sections, Markdown tables for structured data, and fenced code blocks for listings. Use `java`, `sql`, or `json` for syntax highlighting. The code copy control returns the listing as written.
 
-Use `$…$` for inline math and `$$…$$` for display math. Reference a local SVG or PNG from its own paragraph using standard Markdown image syntax. Keep the asset inside the collection’s source tree and write alt text that identifies the figure. Use a `mermaid` fence for diagrams generated at build time.
+Reference a local SVG or PNG from its own paragraph using standard Markdown image syntax. Keep the asset inside the collection’s source tree and write alt text that identifies the figure. Use a `mermaid` fence for diagrams generated at build time.
 
 To mark an answer, use a bold prefix such as `**Answer:** 200`, or place `**Solution**` on its own line before the worked material. Under a bold question such as `**3. What does the sender do?**`, a paragraph that starts with a bold choice letter, such as `**B.** Encodes the message`, is also an answer. Write choices as a list of `A. …`, `B. …` items and mark the correct item with a trailing `✓`. The keys may also be written `A)` or `(A)`, and may be bold. Lowercase brackets such as `(a)` number the parts of one question, so those lists stay ordinary lists. Choices sit side by side in equal columns that wrap as the width allows. Answers are visible initially. The reader offers **Hide answers** only in documents where it recognizes answers, solutions, or marked choices.
 
@@ -108,11 +108,13 @@ Distribute a document as a single `.html` file. It embeds its own styles, script
 | `src/render/fonts.mjs` | Font subsets, the faces each document needs, and their notices. |
 | `src/render/theme.mjs`, `color.mjs` | The light and dark palettes by role, written in OKLCH and contrast-checked for each collection; the OKLCH conversion and contrast behind them, on culori. |
 | `src/render/icons.mjs` | Interface icons from the Lucide data package, inlined where they are used, and their notice in `licenses/`. |
-| `src/render/page.mjs` | The HTML shell: toolbar, contents, reading settings, viewer, content security policy, and the content-aware sheet width. |
+| `src/render/page.mjs` | The document shell, reader controls, and content-aware sheet width. |
+| `src/render/policy.mjs` | The shared browser policy for embedded scripts and resources. |
 | `src/reader/` | Navigation, folding, preferences and exercises in `reader.js`, and one stylesheet per part of the page in `styles/`, joined in the order `page.mjs` lists. Pages with figures or math also embed the zoom viewer from `viewer.js` and its styles. |
 | `src/library/` | Build and validate the separate offline entry point, select verified files and navigate the local collection. |
 | `src/verify/library.mjs` | Check library selection, layout, contrast, reader isolation and navigation in browsers. |
-| `src/stage.mjs`, `src/publish.mjs` | Manifest, verification stamps, atomic installation, and the publication gate. |
+| `src/stage.mjs` | Manifest, verification stamps and digest checks for staged documents. |
+| `src/output.mjs`, `src/publish.mjs` | File preparation and installation by rename, and publication of verified outputs. |
 | `src/verify/` | The runner in `index.mjs` compares the source facts from `source.mjs` with DOM and interaction checks from `browser.mjs`. |
 
 The reader design is described in [the design system](design-system.md).

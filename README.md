@@ -2,7 +2,7 @@
 
 Turn Markdown study material into self-contained HTML. Each document opens directly from disk, works offline, and carries its own fonts, equations, highlighted code, diagrams, and reading controls. Nothing is published until the staged files pass verification in a real browser.
 
-[Previous field reference (v2026.12.2)](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/download/v2026.12.2/field-reference.html) · [Previous exercises (v2026.12.2)](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/download/v2026.12.2/measurement-exercises.html) · [Build the examples](#quick-start)
+[Build and run the examples](#quick-start)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/field-reference-dark.png">

@@ -8,7 +8,7 @@ import { build } from '../src/build.mjs';
 import { publish } from '../src/publish.mjs';
 import { readManifest, writeStamp } from '../src/stage.mjs';
 import { prepareLibrary } from '../src/library/prepare.mjs';
-import { libraryOutputs } from '../src/library/publication.mjs';
+import { readStagedLibrary } from '../src/library/publication.mjs';
 
 test('library uses only selected, verified pages and publishes the exact checked entry point', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'publisher-library-'));
@@ -31,7 +31,7 @@ test('library uses only selected, verified pages and publishes the exact checked
   const live = path.join(root, 'Library.html');
   // A standalone-only publication must not take ownership of an unrelated file.
   fs.writeFileSync(live, 'personal');
-  assert.deepEqual(libraryOutputs(config, manifest), []);
+  assert.equal(readStagedLibrary(config, manifest), null);
   fs.writeFileSync(staged, 'unrelated');
   await assert.rejects(prepareLibrary(config), /unmanaged/);
   assert.equal(fs.readFileSync(staged, 'utf8'), 'unrelated');
