@@ -61,13 +61,13 @@ npm run verify  -- --config FILE --engine webkit   --jobs 4
 npm run publish -- --config FILE      # install the verified stage
 ```
 
-**Build** renders every source into the stage and records `publisher-manifest.json`: the SHA-256 of each staged file and one digest for the whole build. A source that cannot be rendered stops the build with its path. A complete build also removes staged HTML that no longer has a source. Building the same sources twice produces identical bytes.
+**Build** renders every source into the stage and records `publisher-manifest.json`: the SHA-256 of each staged file and one digest for the whole build. A separate fingerprint covers the configuration, root, Markdown, SVG and PNG inputs. Rebuild and verify if those inputs change or the manifest predates input fingerprints. Keep the stage separate from both source and published folders. A source that cannot be rendered stops the build with its path. A complete build also removes staged HTML that no longer has a source. Building the same sources twice produces identical bytes.
 
 **Verify** reads the manifest first and refuses a stage whose files changed after the build. It reconciles each document with its Markdown (text coverage, code listings, original TeX annotations, figure counts, marked answers) and fails on any runtime network request. It opens every document at 320, 360, 390, 430, 640, 768, 1024, 1280, 1440, 1920 and 2560 CSS pixels, in both themes, at 80%, 100% and 150% reader text size; in landscape phone and tablet viewports; at 200% browser text size; and with WCAG text spacing applied. It checks page reflow, toolbar fit, equation and figure sizing, label legibility, keyboard access to contents and the section title a contents link brings up, reading settings, answers, the figure and equation viewer, and focus return. The Chromium run also checks which embedded font drew each glyph and the exact clipboard output of every Copy control. A run over the complete stage that passes writes `publisher-verified-ENGINE.json` for that build's digest.
 
 **Publish** requires a complete manifest, unchanged staged files, and a stamp from each engine in `publish.engines` for the same digest. It reports collection HTML that has no source and stops, unless `--prune` is given to remove those files. It installs every file by rename, hashes each installed file against the manifest, and checks the final inventory. A failed publication can be retried with the same stage; a new build discards the earlier stamps.
 
-`build` and `verify` also take `--collection CODE`, `--file TEXT`, or `--pilot` for faster iteration; a partial verification never records a stamp. The verifier takes `--screenshots DIR` to save captures at 390 and 1440 pixels.
+`build` and `verify` also take `--collection CODE`, `--file TEXT`, or `--pilot` for faster iteration; a build rendering only a subset stays incomplete even if older output files remain. Run a full build before final verification. A partial verification never records a stamp. The verifier takes `--screenshots DIR` to save captures at 390 and 1440 pixels.
 
 Run `npm test` after installing Chromium and Firefox to check configuration, publication gating, and rendering behavior.
 
@@ -87,9 +87,9 @@ Distribute a document as a single `.html` file. It embeds its own styles, script
 | `src/render/math.mjs`, `code.mjs`, `figures.mjs` | KaTeX with source TeX annotations; Shiki highlighting adjusted for contrast; SVG, PNG, and Mermaid figures. |
 | `src/render/fonts.mjs`, `theme.mjs` | Per-document font subsets and notices; collection colours computed and contrast-checked in OKLab. |
 | `src/render/page.mjs` | The HTML shell: toolbar, contents, reading settings, viewer, and the content-aware sheet width. |
-| `src/reader/` | The reader's stylesheets (tokens, ambient light, chrome, layout, prose, blocks, figures, questions, viewer, print) and script. |
+| `src/reader/` | Reader styles, navigation, preferences and exercises. Pages with figures or math also embed the zoom viewer from `viewer.js` and its stylesheet. |
 | `src/stage.mjs`, `src/publish.mjs` | Manifest, verification stamps, atomic installation, and the publication gate. |
-| `src/verify/` | Source facts from independent Markdown scanning, and the browser checks. |
+| `src/verify/` | The runner in `index.mjs` compares the source facts from `source.mjs` with DOM and interaction checks from `browser.mjs`. |
 
 The reader design is described in [the design system](design-system.md).
 

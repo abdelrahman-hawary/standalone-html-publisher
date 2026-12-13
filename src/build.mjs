@@ -7,7 +7,7 @@ import { FigureRenderer } from './render/figures.mjs';
 import { createRenderer } from './render/markdown.mjs';
 import { renderPage } from './render/page.mjs';
 import { collectionTheme } from './render/theme.mjs';
-import { writeFiles, writeManifest, inventory, MANIFEST } from './stage.mjs';
+import { inputDigest, writeFiles, writeManifest, inventory, MANIFEST } from './stage.mjs';
 import { GENERATOR } from './version.mjs';
 
 /** Split Markdown into prose and code (fenced blocks and inline spans), which use different fonts. */
@@ -37,11 +37,7 @@ export async function build(config, options = {}) {
   const targets = selectDocuments(corpus, config, options);
   if (!targets.length) throw new Error('No matching Markdown sources.');
   fs.mkdirSync(config.stage, { recursive: true });
-  // A full build owns the stage: HTML without a source is removed, so the stage mirrors the corpus.
-  if (full) {
-    const [unexpected] = inventory(config, config.stage, new Set(corpus.map((doc) => doc.outRel)));
-    for (const relative of unexpected) fs.rmSync(path.join(config.stage, relative));
-  }
+  const inputs = inputDigest(config, files);
   console.log(`Building ${targets.length} of ${corpus.length} document(s) from ${config.root}`);
   console.log(`Stage: ${config.stage}`);
 
@@ -85,11 +81,17 @@ export async function build(config, options = {}) {
   } finally {
     await figures.close();
   }
+  if (inputDigest(config) !== inputs) throw new Error('Sources changed during rendering. Run the build again.');
   writeFiles(config.stage, outputs);
-  const manifest = writeManifest(config, corpus, { generator: GENERATOR });
+  // A full build owns the stage: HTML without a source is removed, so the stage mirrors the corpus.
+  if (full) {
+    const [unexpected] = inventory(config, config.stage, new Set(corpus.map((doc) => doc.outRel)));
+    for (const relative of unexpected) fs.rmSync(path.join(config.stage, relative));
+  }
+  const manifest = writeManifest(config, corpus, { generator: GENERATOR, inputs, partial: targets.length !== corpus.length });
   console.log(`\n${targets.length} document(s), ${(bytes / 1048576).toFixed(1)} MB`);
   console.log(manifest.complete
     ? `Stage complete: ${manifest.documents} documents, digest ${manifest.digest.slice(0, 16)} (${MANIFEST})`
-    : `Stage incomplete (${manifest.documents} of ${corpus.length} documents). Run a full build before publishing.`);
+    : `Rendered ${targets.length} of ${corpus.length} documents in this run. Run a full build before publishing.`);
   return manifest;
 }

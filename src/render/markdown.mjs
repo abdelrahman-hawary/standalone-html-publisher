@@ -98,7 +98,10 @@ function enrich(state) {
     throw new Error(`More than one H1 in ${state.env.srcPath}`);
   }
 
-  const slugs = new Set(['content', 'toc-title', 'viewer-title']);
+  const slugs = new Set([
+    'top', 'content', 'contents', 'contents-title', 'reading-settings',
+    'settings-title', 'size-label', 'viewer-title', 'publisher-notices',
+  ]);
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
 

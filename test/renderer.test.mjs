@@ -219,3 +219,31 @@ test('the document header names the course and the title, without counts or read
   assert.doesNotMatch(head, /min read|sections/);
   assert.match(html, /<span class="pop-meta">2 sections<\/span>/);
 });
+
+test('plain documents omit the viewer and desktop navigation tracks keyboard jumps', async t => {
+  const markdown = '# Guide\n\n## First\n\nIntro\n\n## Second\n\n' + 'Detail.\n\n'.repeat(40);
+  const result = await render({ markdown, sourceRoot, srcPath: path.join(sourceRoot, 'guide.md') });
+  const html = page({ page: result, heading: { title: 'Guide' }, collection, config: templateConfig, theme: collectionTheme(collection) });
+  assert.equal(html.includes('function openFigure('), false);
+  const browser = await firefox.launch();
+  t.after(() => browser.close());
+  const tab = await browser.newPage({ viewport: { width: 1440, height: 800 } });
+  await tab.setContent(html);
+  const link = tab.locator('#contents a').last();
+  await link.waitFor({ timeout: 3000 });
+  await link.press('Enter');
+  await tab.waitForSelector('#contents a[aria-current="true"]', { timeout: 3000 });
+  assert.equal(await link.getAttribute('aria-current'), 'true');
+  assert.equal(await tab.evaluate(() => document.activeElement.id), 'second');
+  await tab.setViewportSize({ width: 390, height: 780 });
+  await tab.waitForSelector('#contents[popover]', { state: 'attached', timeout: 3000 });
+  assert.equal(await link.isVisible(), false);
+});
+
+test('section ids cannot shadow reader controls', async () => {
+  const { contents } = await render({
+    markdown: '# Guide\n\n## Contents\n\n## Reading settings\n\n## Top',
+    sourceRoot, srcPath: path.join(sourceRoot, 'guide.md'),
+  });
+  assert.deepEqual(contents.map(item => item.id), ['contents-2', 'reading-settings-2', 'top-2']);
+});

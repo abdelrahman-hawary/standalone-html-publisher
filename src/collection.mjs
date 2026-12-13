@@ -63,10 +63,17 @@ export function selectDocuments(docs, config, { collection, file, pilot }) {
 /** The only locations in which this tool installs or inventories generated HTML. */
 export function listExistingNotes(config, root) {
   return config.collections.flatMap(collection => {
-    const directory = path.join(root, collection.directory, config.destination);
-    return fs.existsSync(directory)
-      ? walkFiles(directory).filter(file => file.endsWith('.html')).map(file => path.relative(root, file))
-      : [];
+    let directory = root;
+    for (const part of path.join(collection.directory, config.destination).split(path.sep)) {
+      directory = path.join(directory, part);
+      const entry = fs.lstatSync(directory, { throwIfNoEntry: false });
+      if (!entry) return [];
+      if (!entry.isDirectory()) throw new Error(`Not an output directory: ${directory}`);
+    }
+    return walkFiles(directory).filter(file => file.endsWith('.html')).map(file => {
+      if (!fs.lstatSync(file).isFile()) throw new Error(`Not a regular output file: ${file}`);
+      return path.relative(root, file);
+    });
   }).sort();
 }
 
@@ -74,10 +81,16 @@ export function checkOutputRoot(config, root) {
   // Resolve the closest existing ancestor so aliases cannot redirect staging into the sources.
   const canonical = (file) => fs.existsSync(file) ? fs.realpathSync(file) : path.join(canonical(path.dirname(file)), path.basename(file));
   const sources = config.collections.map(c => canonical(path.join(config.root, c.directory, config.source)));
+  const base = canonical(root);
+  const staging = path.resolve(root) === path.resolve(config.stage);
+  const published = config.collections.map(c => canonical(path.join(config.root, c.directory, config.destination)));
   for (const { directory } of config.collections) {
     const output = canonical(path.join(root, directory, config.destination));
-    if (sources.some(source => isWithin(source, output) || isWithin(output, source))) {
+    if (sources.some(source => (staging && isWithin(source, base)) || isWithin(source, output) || isWithin(output, source))) {
       throw new Error(`Output directory overlaps a source directory: ${output}`);
+    }
+    if (staging && published.some(dir => isWithin(dir, base) || isWithin(dir, output) || isWithin(output, dir))) {
+      throw new Error(`Stage overlaps a publication directory: ${output}`);
     }
   }
 }

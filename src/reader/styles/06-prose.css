@@ -26,7 +26,7 @@
 
 .doc h2 {
   position: relative;
-  margin: 2.4em 0 0.75em;
+  margin: 1.95em 0 0.6em;
   font: 600 1.6em/1.18 var(--serif);
   font-optical-sizing: auto;
   font-variant-numeric: lining-nums;
@@ -39,7 +39,7 @@
 .doc > h2:not(:first-child)::before {
   content: '';
   position: absolute;
-  inset: -1.05em 0 auto;
+  inset: -0.88em 0 auto;
   height: 1px;
   background: linear-gradient(90deg, var(--rule-strong), transparent 80%);
 }

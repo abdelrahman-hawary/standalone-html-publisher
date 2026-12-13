@@ -7,19 +7,24 @@ import { inventory, readManifest, readStamp, sha256, writeFiles } from './stage.
 export function publish(config, { prune = false } = {}) {
   const corpus = discoverDocuments(config, config.stage, sourceFiles(config));
   const expected = new Set(corpus.map((doc) => doc.outRel));
-  checkOutputRoot(config, config.stage);
   checkOutputRoot(config, config.root);
-  if (fs.realpathSync(config.stage) === fs.realpathSync(config.root)) throw new Error('The stage and the collection are the same directory');
 
   // 1. The stage holds exactly the current corpus, unchanged since the build.
   const manifest = readManifest(config);
   const [extra, missing] = inventory(config, config.stage, expected);
-  if (!manifest.complete || extra.length || missing.length) {
+  if (!manifest.complete) {
+    throw new Error('The stage is incomplete. Rebuild without --file, --pilot or --collection, then verify again.');
+  }
+  if (extra.length || missing.length) {
     throw new Error(`The stage does not match the sources (${missing.length} missing, ${extra.length} unexpected). Run a full build.`);
   }
 
   // 2. Every required engine verified these exact bytes.
-  const unverified = config.requiredEngines.filter((engine) => readStamp(config, engine)?.digest !== manifest.digest);
+  const unverified = config.requiredEngines.filter(engine => {
+    const stamp = readStamp(config, engine);
+    return stamp?.engine !== engine || stamp.documents !== corpus.length ||
+      stamp.digest !== manifest.digest || stamp.inputs !== manifest.inputs;
+  });
   if (unverified.length) {
     throw new Error(`Not verified for this build in: ${unverified.join(', ')}. Run: npm run verify -- --engine <name>`);
   }
@@ -32,6 +37,11 @@ export function publish(config, { prune = false } = {}) {
 
   // 4. Install, then confirm every installed file against the manifest.
   const outputs = corpus.map(({ outRel }) => [outRel, fs.readFileSync(path.join(config.stage, outRel))]);
+  for (const [relative, bytes] of outputs) {
+    if (sha256(bytes) !== manifest.files[relative.split(path.sep).join('/')]) {
+      throw new Error(`Stage changed before installation: ${relative}. Rebuild and verify again.`);
+    }
+  }
   writeFiles(config.root, outputs);
   const mismatched = corpus.filter(({ outRel }) =>
     sha256(fs.readFileSync(path.join(config.root, outRel))) !== manifest.files[outRel.split(path.sep).join('/')]);

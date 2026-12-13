@@ -1,14 +1,14 @@
 # Reader design system
 
-Every generated document carries the same reader. It is built for long study sessions: a calm reading sheet floats over a dim, lit environment, and the controls float above the sheet on glass. The sources are in `src/reader/styles/`, in the order they are embedded, and in `src/render/theme.mjs`.
+The reader uses a warm paper surface in daylight and dark slate at night. Its section index stays beside the reading column when space allows. Styles live in `src/reader/styles/` and collection colors in `src/render/theme.mjs`.
 
 ## Layers
 
 | Layer | Role | Treatment |
 | --- | --- | --- |
-| Ground | The environment | Fixed radial light sources over a deep ground, with a vignette. Never behind text without the sheet in between. |
-| Sheet | The reading surface | Nearly opaque fill, a hairline edge, a top highlight, and a long soft shadow. No blur, so text over it never shimmers. |
-| Glass | Toolbar, contents, reading settings, viewer bars | Translucent fill with `backdrop-filter: blur(22px) saturate(170%)`, an inner edge, a top highlight, and an elevation shadow. Falls back to an opaque fill where blur is unsupported or reduced transparency is requested. |
+| Ground | Margins | A subtle dot grid fades away from the top corner. Forced colors and reduced transparency hide the texture. |
+| Sheet | Reading surface | Opaque fill with a fine edge and soft shadow. |
+| Controls | Toolbar, popovers and viewer | Solid surfaces keep controls legible over text and figures. |
 
 ## Themes
 
@@ -16,9 +16,9 @@ Both themes are composed separately rather than inverted. Each collection suppli
 
 | Token | Night | Day |
 | --- | --- | --- |
-| Ground | blue-black `#020308`, tinted 3% toward the accent | porcelain `#E3E7EF`, tinted 5% |
-| Sheet | `#0A0D14`, tinted 2% | `#FBFCFE`, tinted 1% |
-| Ink, secondary, tertiary | `#E9EBF1`, `#B9BFCC`, `#9198AA` | `#11141D`, `#363D4E`, `#545C6F` |
+| Ground | slate `#101719`, tinted 3% toward the accent | paper `#EBEAE4`, tinted 5% |
+| Sheet | `#172124`, tinted 2% | `#FFFEF9`, tinted 1% |
+| Ink, secondary, tertiary | `#EDF3EF`, `#C6D3D0`, `#A4B7B5` | `#192B2C`, `#374946`, `#52605D` |
 | Headings | ink mixed 38% toward the accent | accent darkened 42% |
 | Code well | a shade deeper than the sheet | a shade cooler than the sheet |
 | Correct answer | `#5FD69A` | `#13703F` |
@@ -45,8 +45,8 @@ The reading unit `--u` is `clamp(1.0625rem, 0.96rem + 0.29vw, 1.375rem)`, about 
 ## Space and shape
 
 - Sheet padding `--pad`: `clamp(1.15rem, 0.4rem + 3.4vw, 4.25rem)`. Page edge `--edge`: `clamp(0.75rem, 0.2rem + 2.4vw, 2.75rem)`. Below 36 rem the sheet becomes the screen.
-- Radii: sheet 1.5 rem, panels 0.875 rem, controls 0.625 rem, chips and pills fully round.
-- The toolbar and popovers are sized in rem, so the reader's text size never pushes a control off screen. Every control is at least 40 px tall.
+- Radii: sheet and controls 0.625 rem, panels 0.875 rem.
+- The toolbar and popovers are sized in rem, so the reader's text size never pushes a control off screen. Toolbar buttons are 40 px tall at the default browser font size.
 
 ## Width follows content
 
@@ -55,8 +55,8 @@ The sheet is a container sized in text units. The build measures what each docum
 ## Components
 
 - **Title block**: the course code and name on one quiet line, then the title, any subtitle, and the document's place in its series as a small tag, closed by a hairline. It carries no generated counts or reading estimates.
-- **Toolbar**: collection code and running section title, then Contents, Hide answers (only in documents with answers), and Reading settings. It slides away while reading downward and returns on the way back up or on focus. A hairline shows reading progress.
-- **Contents**: a popover below the toolbar with the number of sections and hanging section numbers. The current section is marked with an accent bar. A link places its heading just below the toolbar, and the toolbar names that section.
+- **Toolbar**: collection code and running section title, then Contents, Hide answers (only in documents with answers), and Reading settings. It slides away while reading downward and returns on the way back up or on focus. A thin line tracks reading progress. Above 32 rem the toolbar also shows a percentage.
+- **Contents**: documents with two or more sections use a sticky index from 85 rem up and a toolbar popover below that width. The same links serve both layouts. The current section uses bold text and an accent tint. A link places its heading just below the toolbar, and the toolbar names that section.
 - **Reading settings**: a segmented Auto/Light/Dark control and a text-size stepper.
 - **Equations**: display maths breaks only after a top-level relation or operator, never inside brackets. An equation slightly too wide is set up to 12% smaller; beyond that it pans and offers **Inspect equation**, which opens it as zoomable text in the viewer, at reading size from the start of its lines.
 - **Code**: a well with a language label and a Copy control that copies the listing exactly. A listing without a language keeps only the Copy control, tucked into its top corner. Highlighting colours SQL syntax templates such as `SELECT [ALL | DISTINCT]` by their keywords and leaves the brackets as written. Long lines scroll inside the block, and wrap with a hanging indent on narrow sheets.

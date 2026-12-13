@@ -1,10 +1,9 @@
 // Per-collection color tokens. Each collection supplies one accent per mode; every other tone is
 // derived from it in OKLab, and text/background pairs are checked against WCAG contrast at build
-// time. The two themes are composed separately: night is a deep blue-black ground with the
-// reading sheet lifted just above it; day is cool porcelain with a near-white sheet.
+// time. The two themes are composed separately: dark slate for night reading and warm paper for daylight.
 
-const LIGHT = { ground: '#E3E7EF', page: '#FBFCFE', ink: '#11141D', ink2: '#363D4E', ink3: '#545C6F', correct: '#13703F' };
-const DARK = { ground: '#020308', page: '#0A0D14', ink: '#E9EBF1', ink2: '#B9BFCC', ink3: '#9198AA', correct: '#5FD69A' };
+const LIGHT = { ground: '#EBEAE4', page: '#FFFEF9', ink: '#192B2C', ink2: '#374946', ink3: '#52605D', correct: '#13703F' };
+const DARK = { ground: '#101719', page: '#172124', ink: '#EDF3EF', ink2: '#C6D3D0', ink3: '#A4B7B5', correct: '#5FD69A' };
 
 function rgb(hex) {
   const n = Number.parseInt(hex.slice(1), 16);

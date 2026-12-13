@@ -7,8 +7,11 @@ import { escapeHtml as esc } from './html.mjs';
 // blocks, figures, questions, overlays, print.
 const READER_DIR = path.join(import.meta.dirname, '..', 'reader');
 const STYLE_DIR = path.join(READER_DIR, 'styles');
-const STYLES = fs.readdirSync(STYLE_DIR).filter((f) => f.endsWith('.css')).sort()
+const styles = fs.readdirSync(STYLE_DIR).filter(f => f.endsWith('.css')).sort();
+const STYLES = styles.filter(f => f !== '10-viewer.css')
   .map((f) => fs.readFileSync(path.join(STYLE_DIR, f), 'utf8')).join('\n');
+const VIEWER_STYLE = fs.readFileSync(path.join(STYLE_DIR, '10-viewer.css'), 'utf8');
+const VIEWER_SCRIPT = fs.readFileSync(path.join(READER_DIR, 'viewer.js'), 'utf8');
 const READER = fs.readFileSync(path.join(READER_DIR, 'reader.js'), 'utf8');
 // Gecko can lay out MathML while the parser is between operands. This marker sits after all
 // source expressions, so the MathML stays hidden until the document has been parsed.
@@ -32,7 +35,6 @@ const ICONS = {
   auto: '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 3.2a6.8 6.8 0 0 0 0 13.6Z" fill="currentColor"/></svg>',
   sun: icon('M10 6.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8ZM10 2.5v1.4M10 16.1v1.4M17.5 10h-1.4M3.9 10H2.5M15.3 4.7l-1 1M5.7 14.3l-1 1M15.3 15.3l-1-1M5.7 5.7l-1-1', 18),
   moon: icon('M16 12.2A6.5 6.5 0 0 1 7.8 4a6.5 6.5 0 1 0 8.2 8.2Z', 18),
-  top: icon('M5 12l5-5 5 5'),
 };
 
 function contentsPopover(contents) {
@@ -109,10 +111,10 @@ export function renderPage({ collection, config, heading, page, fontCss, notices
   const label = heading.label ? `<span class="title-label">${esc(heading.label)}</span>` : '';
   const pageTitle = `${heading.label ? heading.label + ': ' : ''}${heading.title} – ${collection.code} ${collection.title}`;
   const toc = contentsPopover(contents);
-  const classes = hasAnswers ? 'has-answers' : '';
+  const needsViewer = hasFigures || hasMath;
   const tools = [
     toc ? `<button type="button" class="tool tool-labelled" popovertarget="contents" aria-expanded="false" data-contents>${ICONS.contents}<span class="tool-label">Contents</span></button>` : '',
-    hasAnswers ? `<button type="button" class="tool tool-labelled" data-answers-toggle aria-pressed="false">${ICONS.answers}${ICONS.hidden}<span class="tool-label" data-answers-label>Hide answers</span></button>` : '',
+    hasAnswers ? `<button type="button" class="tool tool-labelled" data-answers-toggle aria-pressed="false">${ICONS.answers}${ICONS.hidden}<span class="tool-label">Hide answers</span></button>` : '',
     `<button type="button" class="tool" popovertarget="reading-settings" aria-expanded="false" aria-label="Reading settings" title="Reading settings" data-settings-open>${ICONS.settings}</button>`,
   ].join('');
 
@@ -130,20 +132,22 @@ ${author ? `<meta name="author" content="${esc(author)}">\n` : ''}<title>${esc(p
 ${fontCss}
 ${tokens}
 ${STYLES}
+${needsViewer ? VIEWER_STYLE : ''}
 ${hasMath ? MATH_READY : ''}
 </style>
 </head>
-<body${classes ? ` class="${classes}"` : ''}>
+<body>
 <a class="skip" href="#content">Skip to content</a>
 <div class="ambient" aria-hidden="true"></div>
 <div class="page" style="--sheet-em:${sheetWidth(page)}">
 <header class="bar">
 <div class="bar-glass">
 <a class="bar-id" href="#top" aria-label="Back to the top: ${esc(collection.code)} ${esc(collection.title)}"><span class="bar-code" translate="no">${esc(collection.code)}</span><span class="bar-title" data-bar-title data-collection="${esc(collection.title)}">${esc(collection.title)}</span></a>
-<div class="bar-tools">${tools}</div>
+<div class="bar-tools"><span class="percent" data-percent aria-hidden="true">0%</span>${tools}</div>
 <div class="bar-progress" aria-hidden="true"><span data-progress></span></div>
 </div>
 </header>
+${toc}
 <article class="sheet" id="top">
 <header class="doc-head">
 <p class="doc-course"><span class="doc-code" translate="no">${esc(collection.code)}</span> <span>${esc(collection.title)}</span></p>
@@ -158,12 +162,11 @@ ${attribution ? `<p class="copyright">${esc(attribution)}</p>` : ''}
 </footer>
 </article>
 </div>
-${toc}
 ${SETTINGS}
-${hasFigures || hasMath ? VIEWER : ''}
+${needsViewer ? VIEWER : ''}
 <p class="visually-hidden" role="status" aria-live="polite" data-status></p>
 <script>
-${READER}
+${READER}(${needsViewer ? VIEWER_SCRIPT : 'null'});
 </script>
 ${notices ? `<script type="text/plain" id="publisher-notices">\n${notices.replace(/<\/script/gi, '<\\/script')}\n</script>` : ''}
 </body>

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-const DEFAULT_ACCENT = { light: '#1F4FCC', dark: '#8FB0FF' };
+const DEFAULT_ACCENT = { light: '#006965', dark: '#78DCCF' };
 
 export function isWithin(parent, file) {
   const relative = path.relative(parent, file);

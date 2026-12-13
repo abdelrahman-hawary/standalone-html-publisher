@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { listExistingNotes } from './collection.mjs';
+import { relativeLocation } from './config.mjs';
+import { checkOutputRoot, listExistingNotes, sourceFiles } from './collection.mjs';
 
 export const MANIFEST = 'publisher-manifest.json';
 const stampFile = (engine) => `publisher-verified-${engine}.json`;
@@ -22,6 +23,18 @@ function readJson(file) {
 /** Digest of a file list: changes when any path or content changes. */
 function digestOf(files) {
   return sha256(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)).map(([file, hash]) => `${hash}  ${file}\n`).join(''));
+}
+
+// Include assets as well as Markdown so a revised diagram invalidates a verified build.
+export function inputDigest(config, entries = sourceFiles(config)) {
+  const hash = createHash('sha256');
+  hash.update(JSON.stringify([config.root, config.file, sha256(fs.readFileSync(config.file))]));
+  for (const { file } of entries) {
+    if (!/\.(md|svg|png)$/i.test(file)) continue;
+    if (!fs.lstatSync(file).isFile()) throw new Error(`Not a regular input file: ${file}`);
+    hash.update(JSON.stringify([path.relative(config.root, file), sha256(fs.readFileSync(file))]));
+  }
+  return hash.digest('hex');
 }
 
 /** Hash every HTML file the stage holds for this configuration. */
@@ -44,6 +57,7 @@ export function writeFiles(root, outputs) {
   let written = 0;
   try {
     for (const [relative, content] of outputs) {
+      relativeLocation(relative.split(path.sep).join('/'), 'output file');
       const file = path.join(root, relative);
       const dir = path.dirname(file);
       // Refuse output folders redirected through a symbolic link.
@@ -93,20 +107,25 @@ export function writeManifest(config, corpus, meta) {
   const [unexpected, missing] = inventory(config, config.stage, new Set(corpus.map((doc) => doc.outRel)));
   const manifest = {
     generator: meta.generator,
+    inputs: meta.inputs ?? inputDigest(config),
     config: config.file,
-    complete: !unexpected.length && !missing.length,
+    complete: !meta.partial && !unexpected.length && !missing.length,
     documents: Object.keys(files).length,
     digest: digestOf(files),
     files,
   };
-  fs.writeFileSync(path.join(config.stage, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+  writeFiles(config.stage, [[MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`]]);
   return manifest;
 }
 
 /** The manifest, checked against the bytes currently in the stage. */
 export function readManifest(config) {
+  checkOutputRoot(config, config.stage);
   const manifest = readJson(path.join(config.stage, MANIFEST));
   if (!manifest?.files) throw new Error(`No build manifest in ${config.stage}. Run the build first.`);
+  if (manifest.inputs !== inputDigest(config)) {
+    throw new Error('Build inputs changed or the manifest is outdated. Run a full build and verify again.');
+  }
   const current = hashStage(config);
   if (digestOf(current) !== manifest.digest || digestOf(manifest.files) !== manifest.digest) {
     throw new Error(`Staged files changed after the build in ${config.stage}. Rebuild before verifying or publishing.`);
@@ -115,8 +134,8 @@ export function readManifest(config) {
 }
 
 export function writeStamp(config, manifest, { engine, version, documents }) {
-  const stamp = { engine, version, digest: manifest.digest, documents };
-  fs.writeFileSync(path.join(config.stage, stampFile(engine)), `${JSON.stringify(stamp, null, 2)}\n`);
+  const stamp = { engine, version, digest: manifest.digest, inputs: manifest.inputs, documents };
+  writeFiles(config.stage, [[stampFile(engine), `${JSON.stringify(stamp, null, 2)}\n`]]);
 }
 
 export function readStamp(config, engine) {
