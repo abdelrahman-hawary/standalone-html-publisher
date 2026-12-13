@@ -99,6 +99,19 @@ test('SVG style resources outside the document are rejected before insertion', a
   assert.match(safe.markup, /url\(#local-axis\.tick\)/);
 });
 
+test('bold Latin identifiers use MathML Core characters and preserve the original TeX', async () => {
+  const tex = String.raw`\mathbf{V}=\mathbf{I}\mathbf{aZ}`;
+  const { html } = await render({
+    srcPath: path.join(sourceRoot, 'input.md'),
+    sourceRoot,
+    markdown: '# Title\n\n$' + tex + '$\n\n$$\n' + tex + '\n$$',
+  });
+  assert.doesNotMatch(html, /mathvariant="bold"/);
+  assert.equal(html.split('<mi>𝐕</mi>').length, 3);
+  assert.ok(html.includes('𝐈') && html.includes('𝐚') && html.includes('𝐙'));
+  assert.equal(html.split('<annotation encoding="application/x-tex">' + tex + '</annotation>').length, 3);
+});
+
 test('Firefox lays out a streamed MathML fraction after both operands arrive', async () => {
   const rendered = await render({
     srcPath: path.join(sourceRoot, 'input.md'),
@@ -399,4 +412,26 @@ test('blocked clipboard leaves source selected for manual copying', async t => {
   assert.equal(await tab.evaluate(() => getSelection().toString().trim()), 'Hello, study group!');
   assert.match(await tab.textContent('[data-status]'), /selected/i);
   assert.equal(await tab.locator('textarea').count(), 0);
+});
+
+test('a single chapter with subsections is navigable and a reference jump can be reversed after resizing', async t => {
+  const markdown = ['# Example', '## Chapter', '### Exercises', ...Array(28).fill('Read the example carefully.'), '**12. How many units?**', '**Answer:** 42', ...Array(30).fill('Another example.'), '### Reference', 'Units'].join('\n\n');
+  const result = await render({ markdown, sourceRoot, srcPath: path.join(sourceRoot, 'sample.md') });
+  const html = page({ page: result, heading: { title: 'Example' }, collection, config: templateConfig, theme: collectionTheme(collection) });
+  assert.ok(html.includes('id="contents"'));
+  const browser = await firefox.launch();
+  t.after(() => browser.close());
+  const tab = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1440, height: 870 } });
+  await tab.setContent(html);
+  await tab.click('[data-answers-toggle]');
+  await tab.locator('.question').evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - 72));
+  await tab.click('#contents a[href="#reference"]');
+  await tab.click('[data-settings-open]');
+  await tab.click('[data-scale="up"]');
+  await tab.keyboard.press('Escape');
+  await tab.click('[data-return]');
+  const box = await tab.locator('.question').boundingBox();
+  assert.ok(box.y >= 50 && box.y < 150, String(box.y));
+  assert.equal(await tab.getAttribute('html', 'data-answers'), 'hidden');
+  assert.equal(await tab.locator('[data-return]').isVisible(), false);
 });

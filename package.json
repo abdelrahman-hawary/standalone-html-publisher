@@ -1,8 +1,8 @@
 {
   "name": "standalone-html-publisher",
-  "version": "2026.12.3",
+  "version": "2026.12.4",
   "release": {
-    "build": 4
+    "build": 5
   },
   "private": true,
   "description": "Turn Markdown study material into self-contained offline HTML, verified in Chromium, Firefox and WebKit before publication.",
@@ -30,6 +30,7 @@
   "scripts": {
     "build": "node src/cli.mjs build",
     "verify": "node src/cli.mjs verify",
+    "library": "node src/cli.mjs library",
     "publish": "node src/cli.mjs publish",
     "test": "node --test test/*.test.mjs"
   },

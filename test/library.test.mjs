@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadConfig } from '../src/config.mjs';
+import { build } from '../src/build.mjs';
+import { publish } from '../src/publish.mjs';
+import { readManifest, writeStamp } from '../src/stage.mjs';
+import { prepareLibrary } from '../src/library/prepare.mjs';
+import { libraryOutputs } from '../src/library/publication.mjs';
+
+test('library uses only selected, verified pages and publishes the exact checked entry point', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'publisher-library-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'config.json');
+  const collections = ['AA', 'BB'].map(code => ({ code, title: 'Course ' + code, directory: code }));
+  fs.writeFileSync(file, JSON.stringify({ collections, publish: { engines: ['chromium'] } }));
+  for (const course of collections) {
+    const folder = path.join(root, course.code, 'content');
+    fs.mkdirSync(folder, { recursive: true });
+    for (const n of ['1', '2']) {
+      fs.writeFileSync(path.join(folder, n + '.md'), '# Topic ' + n + '\n\n## Exercise\n\n**12. Solve this**\n\n**Answer:** Done\n\n## Notes\n\n' + course.code + n + ' searchable.');
+    }
+  }
+  const config = loadConfig({ config: file, out: path.join(root, 'stage') });
+  await build(config);
+  const manifest = readManifest(config);
+  writeStamp(config, manifest, { engine: 'chromium', version: 'test', documents: 4 });
+  const staged = path.join(config.stage, 'Library.html');
+  const live = path.join(root, 'Library.html');
+  // A standalone-only publication must not take ownership of an unrelated file.
+  fs.writeFileSync(live, 'personal');
+  assert.deepEqual(libraryOutputs(config, manifest), []);
+  fs.writeFileSync(staged, 'unrelated');
+  await assert.rejects(prepareLibrary(config), /unmanaged/);
+  assert.equal(fs.readFileSync(staged, 'utf8'), 'unrelated');
+  fs.unlinkSync(staged);
+  await prepareLibrary(config);
+  const verified = fs.readFileSync(staged);
+  assert.throws(() => publish(config), /unmanaged/);
+  assert.equal(fs.readFileSync(live, 'utf8'), 'personal');
+  assert.ok(!fs.existsSync(path.join(root, 'AA', 'published')));
+  fs.unlinkSync(live);
+  fs.appendFileSync(staged, 'edits');
+  assert.throws(() => publish(config), /unverified/);
+  assert.ok(!fs.existsSync(live));
+  fs.writeFileSync(staged, verified);
+  publish(config);
+  assert.deepEqual(fs.readFileSync(live), verified);
+  fs.unlinkSync(staged);
+  fs.unlinkSync(path.join(config.stage, 'publisher-verified-library.json'));
+  assert.throws(() => publish(config), /library/i);
+});

@@ -28,7 +28,7 @@
 
 /* A section opens with a hairline, its heading, and the control that folds it. */
 .section-head {
-  --gap: 1.95em;
+  --gap: 1.68em;
   position: relative;
   display: flex;
   align-items: flex-start;

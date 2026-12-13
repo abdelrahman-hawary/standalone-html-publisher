@@ -298,3 +298,27 @@
     border-radius: 0;
   }
 }
+
+/* Keep row labels beside the cells only when enough room remains for the data. */
+@media screen {
+  .table-scroll[data-pin] tr > :first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    box-shadow: 0 0 0 1px var(--rule);
+  }
+
+  .table-scroll[data-pin] td:first-child {
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  .doc tbody tr:is(:hover, :focus-within) {
+    background: var(--surface2);
+  }
+}
+
+@container page (max-width: 32em) {
+  .doc :is(td, th) {
+    padding: 0.52em 0.68em;
+  }
+}

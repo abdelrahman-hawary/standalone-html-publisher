@@ -1,0 +1,151 @@
+// Exercise the actual local entry point. No server, extra permissions or mocked file reads.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium, firefox, webkit } from 'playwright-core';
+import { contrastCheck } from './browser.mjs';
+
+const engines = { chromium, firefox, webkit };
+
+async function openOffline(browser, file, issues) {
+  const page = await browser.newPage({ offline: true, reducedMotion: 'reduce' });
+  const url = pathToFileURL(file).href;
+  page.on('pageerror', error => issues.push(error.message));
+  page.on('console', message => {
+    if (['error', 'warning'].includes(message.type())) issues.push(message.text().slice(0, 200));
+  });
+  page.on('request', request => {
+    if (request.url() !== url && !/^(data:|about:)/.test(request.url())) issues.push(request.url().slice(0, 100));
+  });
+  await page.goto(url);
+  return page;
+}
+
+async function fits(page, reader = false) {
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 840 });
+    const scope = reader ? page.frameLocator('iframe.visible') : page;
+    const overflow = await scope.locator('html').evaluate(async root => {
+      await root.ownerDocument.fonts.ready;
+      const bar = root.querySelector('.bar-inner');
+      return Math.max(root.scrollWidth - root.clientWidth, bar ? bar.scrollWidth - bar.clientWidth : 0);
+    });
+    assert.equal(overflow, 0, `${width}px: ${overflow}px horizontal overflow`);
+  }
+}
+
+async function colors(page) {
+  for (const theme of ['light', 'dark']) {
+    const { worst, sample } = await contrastCheck(page, theme);
+    assert.ok(Number.isFinite(worst) && worst >= 4.5, `${theme} library: contrast ${worst} for ${sample}`);
+  }
+}
+
+async function checkLibrary(browser, file, docs, expected, isolated, partial) {
+  const issues = [];
+  const page = await openOffline(browser, file, issues);
+  await fits(page);
+  await colors(page);
+  // Include the whole stage: unrelated documents and the entry point must stay out.
+  await page.locator('#folder').setInputFiles(path.dirname(file));
+  await page.locator('#workspace').waitFor({ timeout: 90000 });
+  const rows = page.locator('.document');
+  assert.equal(await rows.count(), expected);
+  const courseCount = new Set(docs.map(doc => doc.collection.code)).size;
+  assert.equal(await page.locator('details').count(), courseCount);
+  await fits(page);
+  await colors(page);
+  if (courseCount > 1) {
+    await page.locator('.course').nth(1).click();
+    assert.equal(await page.locator('details').count(), 1);
+    await page.locator('.course').first().click();
+  }
+  const query = page.locator('#query');
+  await query.fill('no-result-39417d44');
+  assert.equal(await rows.count(), 0);
+  await page.click('#clear');
+  const firstTitle = await rows.first().locator('.name').textContent();
+  await query.fill(firstTitle);
+  assert.ok(await rows.count());
+  await query.fill('');
+  await rows.first().click();
+  const frame = page.frameLocator('iframe.visible');
+  const library = frame.locator('[data-library]');
+  await library.waitFor();
+  await fits(page, true);
+  assert.equal(await frame.locator('html[data-reader]').count(), 1);
+  // Fragment links in srcdoc can resolve against Library.html and replace the reader.
+  await frame.locator('.skip').press('Enter');
+  await frame.locator('#content:focus').waitFor({ state: 'attached' });
+  await frame.locator('.bar-id').press('Enter');
+  await page.waitForFunction(() => {
+    const reader = document.querySelector('iframe.visible')?.contentDocument;
+    return reader?.querySelector('[data-library]') && reader.defaultView.scrollY === 0;
+  });
+  await library.click();
+  if (expected > 1) {
+    await rows.nth(1).click();
+    await frame.locator('[data-previous]').waitFor();
+    await fits(page, true);
+    await frame.locator('[data-previous]').click();
+    await frame.locator('.title-text').filter({ hasText: firstTitle.split(' — ')[0] }).waitFor();
+    await library.click();
+  }
+  await page.click('#resume');
+  await library.click();
+
+  // A partial course: one valid renamed file, a duplicate and a modified file of the same size.
+  await page.locator('#files').setInputFiles(fs.readdirSync(partial).map(name => path.join(partial, name)));
+  await page.waitForFunction(() => !document.querySelector('#catalog').hasAttribute('aria-busy'));
+  assert.equal(await rows.count(), 1);
+  assert.equal(await page.locator('.course,iframe').count(), 0);
+  assert.equal(await page.locator('#resume').isVisible(), false);
+  await rows.first().click();
+  await library.waitFor();
+  assert.equal(await frame.locator('[data-previous]').count(), 0);
+  await page.close();
+
+  const direct = await openOffline(browser, isolated, issues);
+  assert.equal(await direct.locator('html[data-reader]').count(), 1);
+  assert.equal(await direct.locator('iframe, [data-library], [data-previous], #catalog, input[type=file]').count(), 0);
+  await fits(direct);
+  await direct.click('[data-settings-open]');
+  await direct.click('[data-scale="up"]');
+  assert.equal(await direct.textContent('[data-scale-readout]'), '110%');
+  await direct.keyboard.press('Escape');
+  await direct.close();
+  assert.deepEqual(issues, []);
+}
+
+export async function verifyLibrary(file, docs, expected, names) {
+  const versions = {};
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'publisher-library-check-'));
+  try {
+    const copy = path.join(dir, 'Renamed #1.html');
+    fs.copyFileSync(docs[0].outPath, copy);
+    const partial = path.join(dir, 'subset');
+    fs.mkdirSync(partial);
+    fs.copyFileSync(copy, path.join(partial, 'Copy.html'));
+    fs.copyFileSync(copy, path.join(partial, 'Another.html'));
+    const altered = fs.readFileSync(copy);
+    altered[0] = 32;
+    fs.writeFileSync(path.join(partial, 'Modified.html'), altered);
+    for (const name of names) {
+      const browser = await engines[name].launch();
+      try {
+        await checkLibrary(browser, file, docs, expected, copy, partial);
+        versions[name] = browser.version();
+        console.log(`ok   ${name}: library, partial selection, renamed standalone reader`);
+      } catch (error) {
+        throw new Error(`${name}: ${error.message}`, { cause: error });
+      } finally {
+        await browser.close();
+      }
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  return versions;
+}

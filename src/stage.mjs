@@ -8,7 +8,11 @@ import { ENGINES, relativeLocation } from './config.mjs';
 import { checkOutputRoot, listExistingNotes, sourceFiles } from './collection.mjs';
 
 export const MANIFEST = 'publisher-manifest.json';
-const stampFile = (engine) => `publisher-verified-${engine}.json`;
+const checks = [...ENGINES, 'library'];
+function stampFile(name) {
+  if (!checks.includes(name)) throw new Error(`Unknown check: ${name}`);
+  return `publisher-verified-${name}.json`;
+}
 
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -120,13 +124,12 @@ export function writeBuildFiles(config, outputs, full) {
 }
 
 export function invalidateStamp(config, engine) {
-  if (!ENGINES.includes(engine)) throw new Error(`Unknown engine: ${engine}`);
   fs.rmSync(path.join(config.stage, stampFile(engine)), { force: true });
 }
 
 /** Record the staged files after a build. Verification stamps from earlier builds are removed. */
 export function writeManifest(config, corpus, meta) {
-  for (const engine of ENGINES) invalidateStamp(config, engine);
+  for (const engine of checks) invalidateStamp(config, engine);
   const files = hashStage(config);
   const [unexpected, missing] = inventory(config, config.stage, new Set(corpus.map((doc) => doc.outRel)));
   const manifest = {
@@ -157,8 +160,9 @@ export function readManifest(config) {
   return manifest;
 }
 
-export function writeStamp(config, manifest, { engine, version, documents }) {
-  const stamp = { engine, version, digest: manifest.digest, inputs: manifest.inputs, documents };
+export function writeStamp(config, manifest, result) {
+  const { engine } = result;
+  const stamp = { ...result, digest: manifest.digest, inputs: manifest.inputs };
   writeFiles(config.stage, [[stampFile(engine), `${JSON.stringify(stamp, null, 2)}\n`]]);
 }
 

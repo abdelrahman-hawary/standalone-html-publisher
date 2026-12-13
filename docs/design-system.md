@@ -6,11 +6,11 @@ The reader is built for hours of study on a dark screen: a black ground, a sheet
 
 | Surface | Role | Dark | Light |
 | --- | --- | --- | --- |
-| Ground | Margins and the docked contents | `#010102` | `#EBEDF2` |
-| Well | Code and publisher-drawn diagrams, set into the sheet | `#030407` | `#F3F4F9` |
-| Sheet | Reading surface | `#090B11` | `#FCFDFE` |
-| Surface | Toolbar, popovers, viewer controls, choices | `#11141F` | `#F1F3F9` |
-| Raised | Inline code, choice keys, the current section | `#1A1E2C` | `#E5E9F3` |
+| Ground | Margins and the docked contents | `#020206` | `#EBEDF2` |
+| Well | Code and publisher-drawn diagrams, set into the sheet | `#04060E` | `#F3F4F9` |
+| Sheet | Reading surface | `#090C17` | `#FCFDFE` |
+| Surface | Toolbar, popovers, viewer controls, choices | `#111526` | `#F1F3F9` |
+| Raised | Inline code, choice keys, the current section | `#1A2037` | `#E5E9F3` |
 
 Each step is a small rise in lightness with a trace of indigo, separated by hairlines. All surfaces are opaque: nothing is blurred or translucent, so text keeps its contrast and scrolling stays cheap. Only popovers cast a shadow.
 
@@ -18,10 +18,10 @@ Each step is a small rise in lightness with a trace of indigo, separated by hair
 
 | Role | Dark | Light |
 | --- | --- | --- |
-| Text, secondary, tertiary | `#DCE0E9`, `#B7BECE`, `#929BB2` | `#1A1E29`, `#3A3F50`, `#575D71` |
-| Section headings, sapphire | `#75A5FE` | `#1043A8` |
-| Subheadings, section and question numbers, violet | `#BB95FC` | `#622AA1` |
-| Key terms in bold, turquoise | `#4BD0C9` | `#025956` |
+| Text, secondary, tertiary | `#D8DDE9`, `#B7BECE`, `#97A3C0` | `#1A1E29`, `#3A3F50`, `#575D71` |
+| Section headings, sapphire | `#7DA9FB` | `#1043A8` |
+| Subheadings, section and question numbers, violet | `#BF9CFB` | `#622AA1` |
+| Key terms in bold, turquoise | `#4BD4CD` | `#025956` |
 | Inline code, azure | `#94CCF3` | `#194781` |
 | Column headings, on indigo | `#C3C6F8` | `#36347D` |
 | Correct answers, emerald | `#49D18C` | `#02633A` |
@@ -38,7 +38,7 @@ Theme preference is **Auto** (follow the system), **Light**, or **Dark**, the de
 
 | Role | Face | Notes |
 | --- | --- | --- |
-| Reading text, bold emphasis, section headings, title | Source Serif 4, 400 and 600, with italic | `line-height: 1.68`, slightly tighter on narrow sheets. Titles balance their lines. |
+| Reading text, bold emphasis, section headings, title | Source Serif 4, 400 and 600, with italic | `line-height: 1.7`, slightly tighter on narrow sheets. Titles balance their lines. |
 | Interface, labels, subheadings | Inter, 400 and 600 | Character variants `cv11` and `ss03`. |
 | Code | JetBrains Mono | Ligatures off; DejaVu Sans Mono fills missing glyphs so columns stay aligned. |
 | Arabic | Vazirmatn, 400 and 600 | `line-height: 1.85`. Never letterspaced, slanted or synthetically bolded. Embedded only in documents that contain Arabic. |
@@ -55,7 +55,7 @@ The configured `language` sets the page direction, and a right-to-left page mirr
 
 ## Space and shape
 
-- Sheet padding `--pad`: `clamp(1.15rem, 0.4rem + 3.4vw, 4.25rem)`. Page edge `--edge`: `clamp(0.75rem, 0.2rem + 2.4vw, 2.75rem)`. Below 36 rem the sheet becomes the screen.
+- Sheet padding `--pad`: `clamp(1rem, 0.28rem + 3.4vw, 4rem)`. Page edge `--edge`: `clamp(0.75rem, 0.15rem + 1.9vw, 2.5rem)`. Below 36 rem the sheet becomes the screen.
 - Radii: sheet, panels and blocks 0.75 rem, controls 0.5 rem.
 - The toolbar and popovers are sized in rem, so the reader's text size never pushes a control off screen. Toolbar buttons are 40 px tall at the default browser font size.
 
@@ -63,11 +63,19 @@ The configured `language` sets the page direction, and a right-to-left page mirr
 
 The sheet is a container sized in text units. The build measures what each document holds and writes `--sheet-em`: 40.5 units for prose, 46 when it has display maths, and up to 64 for its widest figure, listing, or table. Prose stays centred at its measure; equations, code, tables, and figures take the width they need, centred on the same axis. Figures keep a preferred width at which their labels read at about body size. On a narrower screen they pan instead of shrinking past an 11 px label floor, and the viewer shows them whole.
 
+## Library and reader
+
+Opening a lecture from disk starts the reader immediately with its own controls. Opening from the library adds a library button in the same toolbar. The previous document button appears only after opening a second document. Both controls belong to the library window and use the same icons, type and focus rings as the reader.
+
+The library uses the same OKLCH palette as the reader. Course codes and group headings keep their collection accents. Below 54 rem the course list wraps above the search field, retaining full accessible names. Below 36 rem the document label sits above its title. Search matches the chosen course or all loaded courses. Returning to the list keeps the search, collapsed groups and scroll position.
+
+Wide tables pan within the reading sheet. The first column stays visible when it takes up at most 40% of the viewport inside the table. Wider cells scroll normally to leave space for the values.
+
 ## Components
 
 - **Title block**: the course code and name on one quiet line, then the title, any subtitle, and the document's place in its series as a small tag, closed by a hairline. It carries no generated counts or reading estimates.
-- **Toolbar**: hangs from the top edge of the window, as wide as the sheet. Contents comes first, on the side where it opens, then the collection code and running section title. Hide answers (only in documents with answers) and Reading settings sit at the other end. It slides away while reading downward and returns on the way back up or on focus. A thin line tracks reading progress. Above 32 rem the toolbar also shows a percentage.
-- **Contents**: documents with two or more sections list them with their subsections. From 85 rem up the list docks beside the sheet, where the Contents button puts it away and brings it back; the sheet slides to the centre and the choice is saved. Below that width the same list opens as a popover. The branch being read opens by itself and closes afterwards, and a branch the reader opened or closed stays that way. The current entry uses bold text on a raised surface, and its section is bold above it. A link places its heading just below the toolbar, and the toolbar names that section.
+- **Toolbar**: hangs from the top edge of the window, as wide as the sheet. Contents comes first, on the side where it opens, then the collection code and running section title. Hide answers (only in documents with answers) and Reading settings sit at the other end. It slides away while reading downward and returns on the way back up or on focus. A thin line tracks scroll position in the visible document. Folding sections changes the percentage. Above 32 rem the toolbar also shows a percentage.
+- **Contents**: the outline appears for multiple sections or one section with subsections. From 85 rem up the list docks beside the sheet, where the Contents button puts it away and brings it back; the sheet slides to the centre and the choice is saved. Below that width the same list opens as a popover. The branch being read opens by itself and closes afterwards, and a branch the reader opened or closed stays that way. The current entry uses bold text on a raised surface, and its section is bold above it. A link places its heading just below the toolbar, and the toolbar names that section. After a jump from the body, **Return to reading position** brings the original block back to the reading line even after resizing text.
 - **Sections**: each section folds under its heading with a chevron at the end of the line, and the button at the top of the contents folds or opens them all, which turns the page into an outline. Folded headings close up to an even rhythm. A link to a folded heading or any of its subsections expands the section before moving focus. Browser search also reveals matches where supported. Folding lasts until the page is closed. Print always includes every section.
 - **Reading settings**: a segmented Auto/Light/Dark control and a text-size stepper.
 - **Equations**: display maths breaks only after a top-level relation or operator, never inside brackets. An equation slightly too wide is set up to 12% smaller; beyond that it pans and offers **Inspect equation**, which opens it as zoomable text in the viewer, at reading size from the start of its lines.

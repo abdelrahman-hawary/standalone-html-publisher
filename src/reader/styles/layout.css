@@ -20,7 +20,7 @@
   container: page / inline-size;
   isolation: isolate;
   font-size: var(--u);
-  line-height: 1.68;
+  line-height: 1.7;
   scroll-margin-top: 6rem;
 }
 
@@ -102,7 +102,7 @@
 .doc-head {
   overflow-wrap: break-word;
   hyphens: manual;
-  padding: clamp(2rem, 1rem + 3vw, 4rem) 0 clamp(1.75rem, 1rem + 2vw, 2.75rem);
+  padding: clamp(1.6rem, 1rem + 2.5vw, 3.5rem) 0 clamp(1.3rem, 0.75rem + 1.7vw, 2.5rem);
   margin-bottom: 1.5em;
   border-bottom: 1px solid var(--rule);
 }
@@ -155,7 +155,7 @@
 .title-text {
   order: 1;
   /* Never larger than the sheet can hold: long words at large text sizes stay on screen. */
-  font: 600 min(clamp(1.75em, 1.15em + 1.9vw, 2.7em), 11cqi) / 1.08 var(--serif);
+  font: 600 min(clamp(1.72em, 1.2em + 1.67vw, 2.55em), 10.5cqi) / 1.13 var(--serif);
   font-feature-settings: normal;
   letter-spacing: -0.026em;
   color: var(--title);
@@ -174,7 +174,7 @@
    its series, set after the title as a quiet tag. */
 .title-label {
   order: 3;
-  margin-top: 0.6em;
+  margin-top: 0.35em;
   padding: 0.3em 0.75em;
   border-radius: 0.5em;
   background: var(--accent-surface);

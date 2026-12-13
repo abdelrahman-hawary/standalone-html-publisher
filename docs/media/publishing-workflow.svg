@@ -1,27 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="140" viewBox="0 0 720 140" role="img" aria-labelledby="title">
-  <title id="title">Build, then Verify, then Publish</title>
+  <title id="title">Build, verify, optionally add a library, then publish</title>
   <style>
     .paper { fill: #f1f3f9; }
     .rail { fill: none; stroke: #a6aec2; stroke-width: 2; }
-    .step { fill: #101526; font: 600 40px Georgia, serif; }
+    .step { fill: #101526; font: 600 34px Georgia, serif; }
     .check { fill: #1043a8; }
+    .optional { fill: #086963; }
+    .note { font: 500 16px system-ui, sans-serif; }
     .station { fill: #f1f3f9; stroke: #575d71; stroke-width: 2; }
     @media (prefers-color-scheme: dark) {
-      .paper { fill: #090b11; }
+      .paper { fill: #090c17; }
       .rail { stroke: #434c69; }
       .step { fill: #edf0f7; }
-      .check { fill: #75a5fe; }
-      .station { fill: #090b11; stroke: #929bb2; }
+      .check { fill: #81acfd; }
+      .optional { fill: #56d7cd; }
+      .station { fill: #090c17; stroke: #929bb2; }
     }
   </style>
   <rect class="paper" width="720" height="140" rx="8"/>
-  <path class="rail" d="M121 42h478M232 36l6 6-6 6m235-12 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle class="station" cx="121" cy="42" r="8"/>
-  <circle class="check" cx="360" cy="42" r="8"/>
-  <circle class="station" cx="599" cy="42" r="8"/>
+  <path class="rail" d="M90 36h540M177 30l6 6-6 6m180-12 6 6-6 6m180-12 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle class="station" cx="90" cy="36" r="8"/>
+  <circle class="check" cx="270" cy="36" r="8"/>
+  <circle class="optional" cx="450" cy="36" r="8"/>
+  <circle class="station" cx="630" cy="36" r="8"/>
   <g class="step" text-anchor="middle">
-    <text x="121" y="104">Build</text>
-    <text class="check" x="360" y="104">Verify</text>
-    <text x="599" y="104">Publish</text>
+    <text x="90" y="88">Build</text>
+    <text class="check" x="270" y="88">Verify</text>
+    <text class="optional" x="450" y="88">Library</text>
+    <text class="note optional" x="450" y="116">optional</text>
+    <text x="630" y="88">Publish</text>
   </g>
 </svg>

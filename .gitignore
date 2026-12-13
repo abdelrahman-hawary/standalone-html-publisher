@@ -4,4 +4,5 @@ node_modules/
 publisher.json
 publisher.local.json
 examples/output/
+examples/Library.html
 .playwright-cli/

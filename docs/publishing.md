@@ -53,6 +53,8 @@ Arabic and English can share a document. A paragraph, list, table or quote follo
 
 Use `##` for sections and `###` for the parts inside them: readers can fold each section, and the contents list both levels.
 
+Use `$…$` for inline mathematics and `$$…$$` for display equations. KaTeX renders the visible equation, and the embedded annotation keeps the original TeX. For assistive tools, bold Latin identifiers use the mathematical alphabet specified by [MathML Core](https://www.w3.org/TR/mathml-core/).
+
 The [field reference](../examples/content/field-reference.md) shows figures, a table, and bidirectional text. The [measurement exercises](../examples/content/measurement-exercises.md) show choices, a worked equation, and a copyable code listing.
 
 ## Build, verify, publish
@@ -62,10 +64,11 @@ npm run build   -- --config FILE      # render every document into the stage
 npm run verify  -- --config FILE --engine chromium --jobs 4
 npm run verify  -- --config FILE --engine firefox  --jobs 4
 npm run verify  -- --config FILE --engine webkit   --jobs 4
+npm run library -- --config FILE      # include or update the optional offline entry point
 npm run publish -- --config FILE      # install the verified stage
 ```
 
-**Build** renders every source into the stage and records `publisher-manifest.json`: the SHA-256 of each staged file and one digest for the whole build. A separate fingerprint covers the configuration, root, Markdown, SVG and PNG inputs. Rebuild and verify if those inputs change or the manifest predates input fingerprints. Keep the stage separate from both source and published folders. A source that cannot be rendered stops the build with its path. A complete build removes obsolete staged pages only if their bytes still match the previous manifest for this configuration. If the stage contains an unrelated or edited extra page, the build stops before installing any output. Choose a fresh directory with `--out DIR` for all three commands. Building the same sources twice produces identical bytes.
+**Build** renders every source into the stage and records `publisher-manifest.json`: the SHA-256 of each staged file and one digest for the whole build. A separate fingerprint covers the configuration, root, Markdown, SVG and PNG inputs. Rebuild and verify if those inputs change or the manifest predates input fingerprints. Keep the stage separate from both source and published folders. A source that cannot be rendered stops the build with its path. A complete build removes obsolete staged pages only if their bytes still match the previous manifest for this configuration. If the stage contains an unrelated or edited extra page, the build stops before installing any output. Choose a fresh directory with `--out DIR` for each command. Building the same sources twice produces identical bytes.
 
 **Verify** reads the manifest first and refuses a stage whose files changed after the build. It reconciles each document with its Markdown (text coverage, code listings, original TeX annotations, figure counts, marked answers) and fails on any runtime network request. It opens every document at 320, 360, 390, 430, 640, 768, 1024, 1280, 1440, 1920 and 2560 CSS pixels, in both themes, at 80%, 100% and 150% reader text size; in landscape phone and tablet viewports; at 200% browser text size; and with WCAG text spacing applied. It checks the contrast of all text on the page, page reflow, toolbar fit, equation and figure sizing, label legibility, keyboard access to contents and the section title a contents link brings up, hiding the docked contents, folding sections one by one and together, links into folded sections, folded sections in print, reading settings, answers, the figure and equation viewer, and focus return. The Chromium run also checks which embedded font drew each glyph and the exact clipboard output of the first listing on each page with code. Starting a full verification revokes the previous result for that engine. A successful run writes `publisher-verified-ENGINE.json` for that build's digest.
 
@@ -75,6 +78,19 @@ npm run publish -- --config FILE      # install the verified stage
 
 Run `npm test` after installing Chromium and Firefox to check configuration, publication gating, and rendering behavior.
 
+## Offline library
+
+Use the same configuration and stage for every command. Run `npm run library -- --config FILE` after a full build to include **Library.html** at the collection root. Add `--all-engines` to check it in Chromium, Firefox and WebKit even for a collection with a smaller required set. Existing workflows that publish only individual documents can skip this step. Once a collection includes a library, refresh it with each new build. The publisher stops if the entry point is stale, unverified or would overwrite an unrelated file.
+
+1. Open **Library.html** directly in a browser. Choose the semester folder, one course, or individual HTML files. A browser may label local folder selection as an upload. The page has no server and sends no files anywhere.
+2. The library checks selected HTML against the sizes and SHA-256 digests of this build before parsing any document. Missing, modified, unrelated and duplicate copies produce no extra rows. Renaming files or moving the folder preserves recognition. Select the folder again after changes on disk. Newly published editions need their corresponding entry point.
+3. Select a course, search with **/**, or expand a group. Open a document and use **Contents** as usual. Return through **Library**, then use **Resume** or open another result. The back arrow returns to the other open document with its exercise state intact.
+4. Close the library tab to release the session. The next visit requires a new selection. If folder selection is unavailable, use **Select files**. A directly opened lecture always has its own reader and makes no attempt to access other files.
+
+The entry point contains a list of authorized byte hashes, sizes, course colors and the library interface. The browser retains selected, validated bytes in memory for the session and keeps at most two readers mounted at rest. No source paths, extra copies of the lectures or private configuration are published in the entry point. The browser must support local HTML scripts and Web Crypto. A file preview that blocks scripts can still show the body of a standalone lecture.
+
+The library check exercises a full selection, course switching, search, a partial selection with duplicate and altered bytes, and a renamed standalone page while offline. Its result is bound to the library hash, stage digest and input fingerprint. Publication installs those checked bytes and verifies them on disk. Library failures cannot be bypassed by an earlier verification stamp.
+
 ## Distribute
 
 Distribute a document as a single `.html` file. It embeds its own styles, scripts, font subsets, diagrams, and figures, and makes no network requests. A content security policy in the page allows only its own two scripts and embedded data. Readers can open it from disk in a current browser; JavaScript is needed only for the reading controls; without it every section and answer is visible. Links that point to external sites still refer to those sites.
@@ -83,7 +99,7 @@ Distribute a document as a single `.html` file. It embeds its own styles, script
 
 | Module | Responsibility |
 | --- | --- |
-| `src/cli.mjs`, `src/args.mjs` | The `build`, `verify`, and `publish` commands and their options. |
+| `src/cli.mjs`, `src/args.mjs` | The `build`, `verify`, `library` and `publish` commands and their options. |
 | `src/config.mjs` | Reads and validates the configuration; resolves the root, stage, and required engines. |
 | `src/collection.mjs` | Discovers sources, applies filename rules and headings, and lists the expected output. |
 | `src/build.mjs` | Renders the corpus into the stage and writes the manifest. |
@@ -94,6 +110,8 @@ Distribute a document as a single `.html` file. It embeds its own styles, script
 | `src/render/icons.mjs` | Interface icons from the Lucide data package, inlined where they are used, and their notice in `licenses/`. |
 | `src/render/page.mjs` | The HTML shell: toolbar, contents, reading settings, viewer, content security policy, and the content-aware sheet width. |
 | `src/reader/` | Navigation, folding, preferences and exercises in `reader.js`, and one stylesheet per part of the page in `styles/`, joined in the order `page.mjs` lists. Pages with figures or math also embed the zoom viewer from `viewer.js` and its styles. |
+| `src/library/` | Build and validate the separate offline entry point, select verified files and navigate the local collection. |
+| `src/verify/library.mjs` | Check library selection, layout, contrast, reader isolation and navigation in browsers. |
 | `src/stage.mjs`, `src/publish.mjs` | Manifest, verification stamps, atomic installation, and the publication gate. |
 | `src/verify/` | The runner in `index.mjs` compares the source facts from `source.mjs` with DOM and interaction checks from `browser.mjs`. |
 

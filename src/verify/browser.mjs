@@ -153,7 +153,7 @@ export async function contrastCheck(page, theme) {
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     const pairs = new Map();
-    for (const el of document.querySelectorAll('.bar *, .toc *, .sheet *')) {
+    for (const el of document.querySelectorAll('.bar *, .toc *, .sheet *, #catalog *')) {
       if (el.closest('svg, .katex-mathml, .visually-hidden') || !el.checkVisibility()) continue;
       if (![...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) continue;
       const stack = [];
@@ -408,7 +408,7 @@ export async function readerChecks(page, dom) {
   const sections = await page.evaluate(() => document.querySelectorAll('.doc h2[id]').length);
   const subsections = await page.evaluate(() => document.querySelectorAll('.doc .section h3[id]').length);
   const hasToc = await page.evaluate(() => !!document.querySelector('[data-contents]'));
-  if (sections >= 2 && !hasToc) problems.push('no contents control');
+  if (sections && sections + subsections > 1 && !hasToc) problems.push('no contents control');
   if (hasToc) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await frames(page);

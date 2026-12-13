@@ -11,7 +11,15 @@ Turn Markdown study material into self-contained HTML. Each document opens direc
 
 [Light preview](docs/media/field-reference-light.png) · [Dark preview](docs/media/field-reference-dark.png) · [Example sources](examples/content/)
 
-The previews show version **2026.12.3 · Build 4**. Build the examples from this checkout to try the current reader.
+The previews show version **2026.12.4 · Build 5**. Build the examples from this checkout to try the current reader.
+
+## Two ways to read
+
+Open any lecture directly for a fully offline reader. Rename it, move it, or share it by itself. The file never looks for a catalog.
+
+For a semester, open **Library.html** and choose its folder or select published HTML files. Browse the available courses, search titles and text, then use **Contents** inside a document. **Library** restores your list. The back arrow switches between the last two documents, keeping your place and any hidden answers. Only files selected for the current session and matching this edition are included.
+
+[Library preview](docs/media/library.png) · [How offline selection works](docs/publishing.md#offline-library)
 
 ## What you get
 
@@ -35,14 +43,15 @@ git clone https://github.com/abdelrahman-hawary/standalone-html-publisher.git &&
   config=examples/example.config.json &&
   npm run build -- --config "$config" &&
   npm run verify -- --config "$config" &&
+  npm run library -- --config "$config" &&
   npm run publish -- --config "$config"
 ```
 
-The two documents are ready to open in `examples/output/`. The example configuration requires Chromium verification only. A collection's default requires Chromium, Firefox, and WebKit.
+Open `examples/Library.html` and choose `examples/output/`, or open either example directly. The example configuration requires Chromium verification only. A collection's default requires Chromium, Firefox, and WebKit.
 
 ## Workflow
 
-![Build, then Verify, then Publish.](docs/media/publishing-workflow.svg)
+![Build, verify, optionally add a library, then publish.](docs/media/publishing-workflow.svg)
 
 1. **Build** renders every Markdown source into a staging directory and records a manifest of SHA-256 digests.
 2. **Verify** reconciles each document with its source and exercises it in a browser engine:
@@ -51,11 +60,12 @@ The two documents are ready to open in `examples/output/`. The example configura
    - no network requests.
 
    A complete pass records a stamp for that exact build.
-3. **Publish** installs the stage only when every required engine has stamped the same build. It then rehashes the installed files and reports any stale HTML.
+3. **Library** optionally builds and checks the offline entry point in a browser.
+4. **Publish** installs the stage only when every required engine has stamped the same build. It then rehashes the installed files and reports any stale HTML.
 
 ## Documentation
 
-- [Publishing guide](docs/publishing.md): configuration, authoring conventions, the build, verify and publish commands, and how the code is organized.
+- [Publishing guide](docs/publishing.md): configuration, authoring conventions, the build, verify, library and publish commands, and how the code is organized.
 - [Reader design system](docs/design-system.md): surfaces, color roles, type, spacing, and components.
 - [Previous release · 2026.12.2](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/tag/v2026.12.2): release notes and downloads.
 - The publisher and example content use the [MIT License](LICENSE). The output also embeds fonts ([provenance and notices](fonts/README.md)) and [Lucide](licenses/Lucide-LICENSE.txt) icons.

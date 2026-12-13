@@ -208,3 +208,17 @@
     padding-inline: 0.375rem;
   }
 }
+
+.tool[hidden] {
+  display: none;
+}
+
+[data-return] {
+  color: var(--accent);
+}
+
+@media (max-width: 19rem) {
+  .bar-inner:has([data-return]:not([hidden])) .bar-id {
+    display: none;
+  }
+}

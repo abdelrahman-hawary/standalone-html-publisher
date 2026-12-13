@@ -216,15 +216,15 @@ function enrich(state) {
   wrapSections(state);
 }
 
-// Each section is its heading and a body the reader can fold away. One section has nothing to fold
-// for, so the control appears from two on, like the contents.
+// Even a single chapter can have a substantial outline.
 function wrapSections(state) {
   const starts = state.tokens.flatMap((t, i) => (t.type === 'heading_open' && t.tag === 'h2' && t.level === 0 ? [i] : []));
+  const foldable = starts.length > 1 || state.tokens.slice(starts[0]).some(t => t.type === 'heading_open' && t.tag === 'h3');
   const block = (content) => Object.assign(new state.Token('html_block', '', 0), { content });
   // Last first, so the starts still to come keep their positions.
   for (const [n, start] of [...starts.entries()].reverse()) {
     const id = escapeHtml(state.tokens[start].attrGet('id'));
-    const toggle = starts.length < 2 ? '' : `<button type="button" class="section-toggle" data-section-toggle aria-expanded="true" aria-controls="${id}:body" aria-labelledby="${id}" title="Collapse section">${icon('chevron-down')}</button>`;
+    const toggle = !foldable ? '' : `<button type="button" class="section-toggle" data-section-toggle aria-expanded="true" aria-controls="${id}:body" aria-labelledby="${id}" title="Collapse section">${icon('chevron-down')}</button>`;
     state.tokens.splice(starts[n + 1] ?? state.tokens.length, 0, block('</div>\n'));
     state.tokens.splice(start + 3, 0, block(`${toggle}</div>\n<div class="section flow" id="${id}:body">\n`));
     state.tokens.splice(start, 0, block('<div class="section-head">\n'));

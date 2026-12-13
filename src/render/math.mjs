@@ -135,6 +135,13 @@ function mathInlineRule(state, silent) {
   return true;
 }
 
+// MathML Core represents bold variables with mathematical alphanumeric symbols.
+// Only change the semantic identifiers. KaTeX's visible HTML and TeX stay intact.
+function boldIdentifier(_match, letters) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+  const text = letters.replace(/[A-Za-z]/g, letter => String.fromCodePoint(0x1d400 + alphabet.indexOf(letter)));
+  return `<mi>${text}</mi>`;
+}
 
 /** Install the math syntax and renderers. `mathBreaks` holds literal TeX layout substitutions. */
 export function installMath(md, mathBreaks = { display: [], inline: [] }) {
@@ -142,6 +149,7 @@ export function installMath(md, mathBreaks = { display: [], inline: [] }) {
   md.inline.ruler.after('backticks', 'math_inline', mathInlineRule);
   const tex = (content) => katex
     .renderToString(content, { displayMode: false, throwOnError: true, strict: false })
+    .replace(/<mi mathvariant="bold">([A-Za-z]+)<\/mi>/g, boldIdentifier)
     // KaTeX can emit an operator name and ApplyFunction as separate children.
     // Group them into one subscript so the MathML has the required two operands.
     .replace(/(<msub><mi>[^<]+<\/mi>)(<mi>[^<]+<\/mi><mo>⁡<\/mo>)(<\/msub>)/g, '$1<mrow>$2</mrow>$3');

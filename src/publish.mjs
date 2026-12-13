@@ -1,4 +1,5 @@
 // Publish: install the verified stage into the collection, byte for byte.
+import { libraryOutputs } from './library/publication.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkOutputRoot, discoverDocuments, sourceFiles } from './collection.mjs';
@@ -42,7 +43,13 @@ export function publish(config, { prune = false } = {}) {
       throw new Error(`Stage changed before installation: ${relative}. Rebuild and verify again.`);
     }
   }
-  writeFiles(config.root, outputs);
+  const library = libraryOutputs(config, manifest);
+  writeFiles(config.root, [...outputs, ...library]);
+  for (const [name, bytes] of library) {
+    if (sha256(fs.readFileSync(path.join(config.root, name))) !== sha256(bytes)) {
+      throw new Error(`Installed library differs from the verified build: ${name}`);
+    }
+  }
   const mismatched = corpus.filter(({ outRel }) =>
     sha256(fs.readFileSync(path.join(config.root, outRel))) !== manifest.files[outRel.split(path.sep).join('/')]);
   if (mismatched.length) throw new Error(`Installed files differ from the verified build: ${mismatched.map((d) => d.outRel).join(', ')}`);
@@ -50,7 +57,7 @@ export function publish(config, { prune = false } = {}) {
 
   const [after, absent] = inventory(config, config.root, expected);
   if (after.length || absent.length) throw new Error('The collection inventory does not match the sources after publication');
-  console.log(`Published ${outputs.length} documents to ${config.root}`);
+  console.log(`Published ${outputs.length} documents${library.length ? ' and Library.html' : ''} to ${config.root}`);
   if (stale.length) console.log(`Removed ${stale.length} HTML file(s) without a source:\n  ${stale.join('\n  ')}`);
   console.log(`SHA-256 confirmed for every installed file. Build digest ${manifest.digest}`);
   console.log(`Verified in: ${config.requiredEngines.join(', ')}`);

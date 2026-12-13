@@ -32,9 +32,9 @@ function contentsList(contents) {
 }
 
 function contentsPanel(contents) {
-  if (contents.length < 2) return '';
+  if (contents.length < 2 && !contents[0]?.children.length) return '';
   return `<nav id="contents" class="pop toc" popover aria-labelledby="contents-title">
-<div class="pop-head"><p class="pop-title" id="contents-title">Contents</p><span class="pop-meta" dir="ltr">${contents.length} sections</span>
+<div class="pop-head"><p class="pop-title" id="contents-title">Contents</p><span class="pop-meta" dir="ltr">${contents.length} ${contents.length === 1 ? 'section' : 'sections'}</span>
 <button type="button" class="fold-all" data-fold-all aria-label="Collapse all sections" title="Collapse all sections">${icon('chevrons-down-up', 18)}${icon('chevrons-up-down', 18)}</button></div>
 <ol class="toc-list">${contentsList(contents)}</ol>
 </nav>`;
@@ -120,6 +120,7 @@ export function renderPage({ collection, config, heading, page, fontCss, notices
   const needsViewer = hasFigures || hasMath;
   const script = `\n${READER}(${needsViewer ? VIEWER : 'null'});\n`;
   const tools = [
+    toc ? `<button type="button" class="tool" data-return hidden aria-label="Return to reading position" title="Return to reading position">${icon('corner-up-left')}</button>` : '',
     hasAnswers ? `<button type="button" class="tool tool-labelled" data-answers-toggle aria-pressed="false">${icon('eye')}${icon('eye-off')}<span class="tool-label">Hide answers</span></button>` : '',
     `<button type="button" class="tool" popovertarget="reading-settings" aria-expanded="false" aria-label="Reading settings" title="Reading settings" data-settings-open>${icon('a-large-small')}</button>`,
   ].join('');

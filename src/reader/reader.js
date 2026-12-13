@@ -60,13 +60,14 @@
 
   // Lay out again around the line being read, so showing, hiding or resizing things above it never
   // moves the reader to another place.
+  var readingBlocks = '.doc :is(h2, h3, h4, p, li, .math, .code, .figure, .table-scroll)';
   function keepPlace(change) {
     if (window.scrollY <= 0) {
       change();
       return measure();
     }
     var line = readingLine();
-    var blocks = $all('.doc :is(h2, h3, h4, p, li, .math, .code, .figure, .table-scroll)');
+    var blocks = $all(readingBlocks);
     var at = blocks.findIndex(function (el) {
       return el.getBoundingClientRect().bottom > line;
     });
@@ -207,6 +208,10 @@
           el.parentNode.insertBefore(inspect, el.nextSibling);
         }
         inspect.hidden = false;
+      }
+      if (el.classList.contains('table-scroll')) {
+        var key = el.querySelector('tr > :first-child');
+        el.toggleAttribute('data-pin', !!(over && key && key.offsetWidth <= el.clientWidth * 0.4));
       }
       if (over === el.hasAttribute('data-overflow')) return;
       if (over) {
@@ -564,6 +569,26 @@
     toc.addEventListener('transitionend', function (event) {
       if (event.target.classList.contains('toc-branch')) showActiveLink();
     });
+    // Keep a block, not a pixel offset. A reference may be read at another text size.
+    var returnButton = $('[data-return]');
+    var origin;
+    returnButton.addEventListener('click', function () {
+      unfoldAround(origin.block);
+      var block = isShown(origin.block) ? origin.block : origin.block.closest('details') || $('.doc');
+      if (!block.hasAttribute('tabindex')) block.tabIndex = -1;
+      block.focus({ preventScroll: true });
+      window.scrollBy({ top: block.getBoundingClientRect().top - readingLine(), behavior: 'instant' });
+      try { history.replaceState(null, '', origin.url); } catch (e) { /* Local viewer. */ }
+      returnButton.hidden = true;
+      origin = null;
+      lastY = window.scrollY;
+      bar.removeAttribute('data-away');
+    });
+    window.addEventListener('popstate', function () {
+      origin = null;
+      returnButton.hidden = true;
+    });
+
     toc.addEventListener('click', function (e) {
       var link = e.target.closest && e.target.closest('a');
       if (!link) return;
@@ -572,6 +597,16 @@
       var target = document.getElementById(id);
       if (toc.matches(':popover-open')) toc.hidePopover();
       if (!target) return;
+      if (window.scrollY > 0) {
+        var line = readingLine();
+        var block = $all(readingBlocks).find(function (el) {
+          return el.getBoundingClientRect().bottom > line && isShown(el);
+        });
+        if (block) {
+          origin = { block: block, url: location.href };
+          returnButton.hidden = false;
+        }
+      }
       unfoldAround(target);
       try {
         history.pushState(null, '', '#' + encodeURIComponent(id));
