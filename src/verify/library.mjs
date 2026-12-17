@@ -101,7 +101,7 @@ async function checkReturnPoint(page, frame) {
   await page.setViewportSize({ width: 1440, height: 840 });
 }
 
-async function checkLibrary(browser, file, docs, expected, isolated, partial) {
+async function checkLibrary(browser, file, docs, expected, isolated, partial, chapterLinks) {
   const issues = [];
   const page = await openOffline(browser, file, issues);
   await fits(page);
@@ -213,9 +213,12 @@ async function checkLibrary(browser, file, docs, expected, isolated, partial) {
   const direct = await openOffline(browser, isolated, issues);
   assert.equal(await direct.locator('html[data-reader]').count(), 1);
   assert.equal(await direct.locator('iframe, [data-library], [data-previous], #catalog, input[type=file]').count(), 0);
-  for (const href of await direct.locator('a:is([data-chapter], [data-catalog])[href]')
-    .evaluateAll(links => links.map(link => link.getAttribute('href')))) {
-    assert.match(href, /^(?![a-z][\w+.-]*:|\/).*\.html(?:[?#]|$)/i);
+  const references = await direct.locator('a[data-chapter], a[data-catalog]').evaluateAll(links =>
+    links.map(link => ({ href: link.getAttribute('href'), visible: !link.hidden })));
+  for (const { href, visible } of references) {
+    assert.ok(visible, 'A standalone reference lost its label');
+    if (chapterLinks === 'relative') assert.match(href, /^(?![a-z][\w+.-]*:|\/).*\.html(?:[?#]|$)/i);
+    else assert.equal(href, null, 'A library-only reference became active outside the library');
   }
   await fits(direct);
   await direct.click('[data-settings-open]');
@@ -226,7 +229,7 @@ async function checkLibrary(browser, file, docs, expected, isolated, partial) {
   assert.deepEqual(issues, []);
 }
 
-export async function verifyLibrary(file, docs, expected, names) {
+export async function verifyLibrary(file, docs, expected, names, chapterLinks) {
   const versions = {};
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'publisher-library-check-'));
   try {
@@ -242,7 +245,7 @@ export async function verifyLibrary(file, docs, expected, names) {
     for (const name of names) {
       const browser = await engines[name].launch();
       try {
-        await checkLibrary(browser, file, docs, expected, copy, partial);
+        await checkLibrary(browser, file, docs, expected, copy, partial, chapterLinks);
         versions[name] = browser.version();
         console.log(`ok   ${name}: library, partial selection, renamed standalone reader`);
       } catch (error) {

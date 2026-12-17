@@ -24,7 +24,7 @@ async function prepareLibraryLocked(config, { allEngines = false }) {
   writeFiles(config.stage, [[ENTRY, html]]);
   const file = path.join(config.stage, ENTRY);
   const distinct = new Set(Object.values(manifest.files)).size;
-  const browsers = await verifyLibrary(file, docs, distinct, allEngines ? ENGINES : config.requiredEngines);
+  const browsers = await verifyLibrary(file, docs, distinct, allEngines ? ENGINES : config.requiredEngines, config.chapterLinks);
   const current = readManifest(config);
   if (current.digest !== manifest.digest || current.inputs !== manifest.inputs ||
       sha256(fs.readFileSync(file)) !== digest) throw new Error('Library inputs changed during verification.');

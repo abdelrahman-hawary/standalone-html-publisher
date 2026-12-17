@@ -72,6 +72,10 @@ export async function createCodeRenderer() {
       ? highlighter.codeToHtml(tokenized, {
           lang,
           theme: THEME.name,
+          // A wall-clock cutoff can silently drop tokens on a busy build host.
+          // Bound the input instead. Oversized lines retain their original text.
+          tokenizeTimeLimit: 0,
+          tokenizeMaxLineLength: 16384,
           tabindex: false, // the reader makes a listing focusable only when it pans
           transformers: [{
             tokens(rows) {

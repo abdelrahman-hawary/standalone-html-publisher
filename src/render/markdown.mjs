@@ -123,11 +123,12 @@ function enrich(state) {
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (t.type === 'thead_open') {
-      const end = tokens.findIndex((token, index) => index > i && token.type === 'thead_close');
+      let end = i + 1;
+      while (end < tokens.length && tokens[end].type !== 'thead_close') end++;
       // Imported books can use a Markdown table for aligned text or illustrations.
       // An entirely empty header is syntax for these layouts and carries no content.
       const header = tokens.slice(i + 1, end);
-      if (header.filter(token => token.type === 'inline').every(token => !token.content.trim())) {
+      if (end < tokens.length && !header.some(token => token.type === 'inline' && token.content.trim())) {
         tokens.splice(i, end - i + 1);
         i--;
         continue;

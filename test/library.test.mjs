@@ -12,14 +12,18 @@ import { readManifest, writeStamp } from '../src/stage.mjs';
 import { prepareLibrary } from '../src/library/prepare.mjs';
 import { readStagedLibrary } from '../src/library/publication.mjs';
 
-test('library uses only selected, verified pages and publishes the exact checked entry point', async t => {
+for (const mode of ['library', 'relative']) {
+  test(`verified selection and publication with ${mode} chapter links`, t => checkPublication(t, mode));
+}
+
+async function checkPublication(t, chapterLinks) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'publisher-library-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const file = path.join(root, 'config.json');
   const collections = ['AA', 'BB'].map(code => ({ code, title: 'Course ' + code, directory: code }));
   fs.writeFileSync(file, JSON.stringify({
     collections,
-    publish: { engines: ['chromium'], chapterLinks: 'relative', companions: 'collection' },
+    publish: { engines: ['chromium'], chapterLinks, companions: 'collection' },
   }));
   for (const course of collections) {
     const folder = path.join(root, course.code, 'content');
@@ -64,12 +68,18 @@ test('library uses only selected, verified pages and publishes the exact checked
   t.after(() => browser.close());
   const direct = await browser.newPage({ offline: true });
   await direct.goto(pathToFileURL(path.join(root, 'AA', 'published', '1.html')).href);
-  await direct.getByRole('link', { name: 'Next' }).click();
-  assert.match(direct.url(), /\/AA\/published\/2\.html#notes$/);
-  await direct.goBack();
-  await direct.getByRole('link', { name: 'Catalog' }).click();
-  assert.equal(direct.url(), pathToFileURL(live).href);
+  if (chapterLinks === 'relative') {
+    await direct.getByRole('link', { name: 'Next' }).click();
+    assert.match(direct.url(), /\/AA\/published\/2\.html#notes$/);
+    await direct.goBack();
+    await direct.getByRole('link', { name: 'Catalog' }).click();
+    assert.equal(direct.url(), pathToFileURL(live).href);
+  } else {
+    assert.equal(await direct.locator('a[data-chapter][href], a[data-catalog][href]').count(), 0);
+    assert.equal(await direct.locator('a[data-chapter]').innerText(), 'Next');
+    assert.ok(await direct.locator('a[data-catalog]').isVisible());
+  }
   fs.unlinkSync(staged);
   fs.unlinkSync(path.join(config.stage, 'publisher-verified-library.json'));
   assert.throws(() => publish(config), /library/i);
-});
+}

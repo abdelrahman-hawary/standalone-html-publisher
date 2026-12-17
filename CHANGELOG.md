@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2026.12.10 · Build 11
 
+- Keep syntax highlighting reproducible under CPU load. Preserve very long lines as plain code.
 - Support direct offline chapter navigation and separate links to Markdown sources in a catalog.
 - Resolve companion links from the library folder and keep them from replacing the reader.
 - Drop empty table headers from imported layouts and leave decorative images unnumbered.

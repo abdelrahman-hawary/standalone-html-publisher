@@ -11,19 +11,19 @@ Publish Markdown books, technical references and study guides as self-contained 
 
 [Light preview](docs/media/field-reference-light.png) · [Dark preview](docs/media/field-reference-dark.png) · [Example sources](examples/content/)
 
-The previews show **2026.12.9 · Build 10**. [Download the latest stable examples](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/latest). Extract the example archive before opening the library.
+The previews show **2026.12.10 · Build 11**. [Download the latest stable examples](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/latest). Extract the example archive before opening the library.
 
 ## Two ways to read
 
-Open any document directly for a fully offline reader. Rename it, move it, or share it by itself. The file never looks for a catalog.
+Open any document directly for a fully offline reader. Rename it, move it, or share it by itself. The file never looks for a catalog. By default, references to other chapters stay readable as plain text until you select the related pages in the library.
 
-For a collection, open **Library.html** and choose its folder or select published HTML files. Browse the available courses, search titles and text, then use **Contents** inside a document. **Library** restores your list. The back arrow switches between the last two documents, keeping your place and any hidden answers. Only files selected for the current session and matching this edition are included.
+For a collection, open **Library.html** and choose its folder or select published HTML files. Browse the available collections, search titles and text, then use **Contents** inside a document. **Library** restores your list. The back arrow switches between the last two documents, keeping your place and any hidden answers. Only files selected for the current session and matching this edition are included.
 
 [Library preview](docs/media/library.png) · [How offline selection works](docs/publishing.md#offline-library)
 
 ## What you get
 
-- **Book navigation.** Filter the outline by section title. Press Enter to jump or Escape to clear the query. Follow footnotes back to their references. Chapter and catalog references keep their text when opened alone. The library activates links to verified chapters and the catalog, even after a file is renamed.
+- **Book navigation.** Filter the outline by section title. Press Enter to jump or Escape to clear the query. Follow footnotes back to their references. The library recognizes renamed readers. For a collection that stays together on disk, [relative links](docs/publishing.md#configuration-reference) also let readers follow chapters directly. Moving a single document preserves its internal tools, but links to other files need their targets.
 
 - **A reader for long study sessions.** Pages open on deep black with clear blue, violet and turquoise accents; a light theme and one that follows the system are a click away. The text size changes without touching the controls.
 - **Navigation that folds away.** Contents list every section and its parts and follow your place. Dock them beside the page on a wide screen or put them away; on smaller screens they open from the toolbar. Fold any section, or all of them into an outline, and your place on the page holds.

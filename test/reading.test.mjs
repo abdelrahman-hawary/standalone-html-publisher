@@ -150,3 +150,20 @@ test('layout tables omit entirely empty headers and retain populated ones', asyn
   assert.match(html, /<td>One<\/td>/);
   assert.match(html, /<th>Name<\/th>/);
 });
+
+test('a slow build preserves complete Java highlighting and identical output', async t => {
+  const listing = '# Example\n\n```java\ndouble firstSection = 125 / 100.0;\n```';
+  const normal = await page(listing);
+  let clock = Date.now();
+  t.mock.method(Date, 'now', () => (clock += 600));
+  const slow = await page(listing);
+  assert.match(slow.html, /--syntax-number/);
+  assert.equal(slow.html, normal.html);
+});
+
+test('a long generated line stays intact without suppressing highlighting on the next line', async () => {
+  const long = 'int n = 0; // ' + 'a'.repeat(16384);
+  const { html } = await page('# Example\n\n```java\n' + long + '\nint value = 3;\n```');
+  assert.ok(html.includes(long));
+  assert.match(html, /--syntax-number/);
+});
