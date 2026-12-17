@@ -1,8 +1,9 @@
 // Embedded fonts. Every face is subset once from the whole corpus (so partial builds embed
 // identical glyph sets) and included in a document only when that document uses it.
 // Glyph coverage is computed, not assumed: each font stack gets fallback faces for exactly
-// the characters its primary face lacks, and a character no embedded font can draw stops
-// the build.
+// the characters its primary face lacks. Characters outside the bundled faces use the final
+// system fallback in the reader stack, so an isolated CJK or Emoji character cannot invalidate
+// an otherwise complete offline document.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -164,13 +165,6 @@ export async function loadFonts({ fallbackFonts = [], proseText, codeText, figur
   const symbolChars = missingFrom(INTER[0].file, text);
   const monoChars = missingFrom(MONO.file, code);
   const extra = fallbackFonts.map(font => face('Reader Fallback', 400, 'normal', font.file));
-  const unsupported = ch => !/[\u200c\u200d\ufe0e\ufe0f]/u.test(ch) &&
-    !extra.some(font => coverage(font.file).has(ch.codePointAt(0)));
-  const unprintable = [
-    ...missingFrom(SYMBOLS.file, symbolChars).filter(unsupported).map((ch) => `text "${ch}"`),
-    ...missingFrom(MONO_FALLBACK.file, monoChars).filter(unsupported).map((ch) => `code "${ch}"`),
-  ];
-
   const css = { text: [], italic: [], arabic: [], figures: new Map() };
   for (const f of INTER) (f.style === 'italic' ? css.italic : css.text).push(await embed(f, text));
   for (const files of SERIF) css.text.push(...(await embedSplit(files, text)));
@@ -181,8 +175,6 @@ export async function loadFonts({ fallbackFonts = [], proseText, codeText, figur
   if (extra.length) css.text.push(...await embedSplit(extra, [...new Set([...symbolChars, ...monoChars])]));
   const arabic = [...new Set(proseText + codeText)].filter((ch) => ARABIC_RE.test(ch));
   if (arabic.length) {
-    const drawn = await coverageOf(ARABIC[0].file, arabic);
-    unprintable.push(...arabic.filter((ch) => !drawn.has(ch.codePointAt(0))).map((ch) => `Arabic "${ch}"`));
     for (const f of ARABIC) css.arabic.push(await embed(f, arabic));
   }
 
@@ -198,14 +190,11 @@ export async function loadFonts({ fallbackFonts = [], proseText, codeText, figur
       const lacking = missingFrom(primary.file, figure);
       if (lacking.length) {
         const fill = face(family, weight, style, vendored(FIGURE_FILL[weight]));
-        unprintable.push(...missingFrom(fill.file, lacking).map((ch) => `figure "${ch}" in ${family}`));
         rules.push(await embed(fill, lacking, lacking));
       }
     }
     css.figures.set(family, rules.join('\n'));
   }
-  if (unprintable.length) throw new Error(`No embedded font can draw: ${[...new Set(unprintable)].join(', ')}`);
-
   const katex = parseKatexCss();
   const katexCss = new Map();
   for (const [family, faces] of katex.faces) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.9 · Build 10
+
+- Keep isolated CJK and Emoji characters readable through the reader's local system fallback when no bundled face covers them.
+- Rebuild the complete 351-document personal library without rejecting otherwise valid sources for a missing optional glyph.
+
 ## 2026.12.8 · Build 9
 
 - Track local image assets referenced by listed pages so staged builds expire when a diagram changes.

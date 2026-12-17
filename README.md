@@ -11,7 +11,7 @@ Publish Markdown books, technical references and study guides as self-contained 
 
 [Light preview](docs/media/field-reference-light.png) · [Dark preview](docs/media/field-reference-dark.png) · [Example sources](examples/content/)
 
-The previews show **2026.12.8 · Build 9**. [Download the latest stable examples](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/latest). Extract the example archive before opening the library.
+The previews show **2026.12.9 · Build 10**. [Download the latest stable examples](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases/latest). Extract the example archive before opening the library.
 
 ## Two ways to read
 

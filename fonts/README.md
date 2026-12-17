@@ -17,4 +17,4 @@ The publisher embeds WOFF2 subsets of the typefaces used by the documents. Keepi
 
 Static Source Serif 4 supplies the prose and main headings, Vazirmatn supplies Arabic text, and KaTeX supplies its math faces. Their npm packages and integrity hashes are recorded in [`package-lock.json`](../package-lock.json).
 
-SVG figures keep the family names specified in their source. The build assigns the required fallback glyphs with `unicode-range` and reports characters it cannot cover. Generated HTML includes the applicable font notices.
+SVG figures keep the family names specified in their source. The build assigns the required fallback glyphs with `unicode-range`. Characters outside the bundled faces remain available through the final local system fallback in the reader's font stacks, so isolated CJK, Emoji, and other uncommon symbols do not invalidate an otherwise complete offline build. Generated HTML includes the applicable font notices.
