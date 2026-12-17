@@ -45,20 +45,22 @@ async function buildLocked(config, options) {
   // Fonts are subset once from the whole corpus, so partial builds embed identical glyph sets.
   const parts = corpus.map((doc) => splitCode(fs.readFileSync(doc.srcPath, 'utf8')));
   const fonts = await loadFonts({
+    fallbackFonts: config.fallbackFonts,
     proseText: [
       config.attribution, ...config.collections.flatMap(({ code, title }) => [code, title]),
       ...parts.map((p) => p.prose), ...corpus.map((doc) => doc.labelOverride),
     ].join('\n'),
     codeText: parts.map((p) => p.code).join('\n'),
     figureText: files
-      .filter(({ file }) => file.endsWith('.svg') && fs.lstatSync(file).isFile())
+      .filter(({ file }) => /\.svg$/i.test(file) && fs.lstatSync(file).isFile())
       .map(({ file }) => fs.readFileSync(file, 'utf8').replace(/<[^>]+>/g, ' ')).join(' '),
   });
   const figures = new FigureRenderer(fonts.figureCss);
   const outputs = [];
+  const destinations = new Map(corpus.map(doc => [doc.srcPath, doc.outRel]));
   let bytes = 0;
   try {
-    const render = await createRenderer({ figures, mathBreaks: config.mathBreaks, language: config.language, direction: config.direction });
+    const render = await createRenderer({ figures, outputs: destinations, mathBreaks: config.mathBreaks, language: config.language, direction: config.direction });
     for (const doc of targets) {
       const theme = collectionTheme(doc.collection);
       let page;

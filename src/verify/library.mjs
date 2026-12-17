@@ -111,6 +111,15 @@ async function checkLibrary(browser, file, docs, expected, isolated, partial) {
     return reader?.querySelector('[data-library]') && reader.defaultView.scrollY === 0;
   });
   await checkReturnPoint(page, frame);
+  const currentKey = await frame.locator('article').getAttribute('data-page-key');
+  const chapter = frame.locator(`.doc a[data-chapter]:not([data-chapter="${currentKey}"])`).first();
+  if (await chapter.count() && expected > 1) {
+    const hash = await chapter.evaluate(link => link.hash || '#top');
+    await chapter.click();
+    await page.waitForFunction(value => document.querySelector('iframe.visible').contentWindow.location.hash === value, hash);
+    await frame.locator('[data-previous]').click();
+    await frame.locator('.title-text').filter({ hasText: firstTitle.split(' — ')[0] }).waitFor();
+  }
   const hide = frame.locator('[data-answers-toggle]');
   const exercise = await hide.count();
   if (exercise) await hide.click();
@@ -144,6 +153,8 @@ async function checkLibrary(browser, file, docs, expected, isolated, partial) {
   await rows.first().click();
   await library.waitFor();
   assert.equal(await frame.locator('[data-previous]').count(), 0);
+  const only = await frame.locator('article').getAttribute('data-page-key');
+  assert.equal(await frame.locator(`a[data-chapter]:not([data-chapter="${only}"])`).count(), 0);
   await page.close();
 
   const direct = await openOffline(browser, isolated, issues);

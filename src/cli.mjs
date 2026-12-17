@@ -16,7 +16,7 @@ const COMMANDS = {
 
 const USAGE = `Standalone HTML Publisher ${VERSION}
 
-Usage: publisher <build|verify|library|publish|recover> [options]
+Usage: standalone-html-publisher <build|verify|library|publish|recover> [options]
 
   build     Render the collection into the stage
   verify    Check the stage against its sources in a browser

@@ -24,7 +24,7 @@ export async function renderLibrary(config, docs, manifest) {
     return [digest, bytes.length, dark, light];
   });
   const proseText = titles.join(' ') + ' · — …';
-  const fonts = await loadFonts({ proseText, codeText: '', figureText: '' });
+  const fonts = await loadFonts({ fallbackFonts: config.fallbackFonts, proseText, codeText: '', figureText: '' });
   const { fontCss, notices } = fonts.forPage({ html: '', hasArabic: hasArabic(proseText) });
   const theme = collectionTheme({ code: 'Library', accent: { dark: '#9DBBFF', light: '#36569B' } });
   const script = asset('library.js');

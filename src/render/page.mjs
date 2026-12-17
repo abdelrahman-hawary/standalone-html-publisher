@@ -37,6 +37,8 @@ function contentsPanel(contents) {
   return `<nav id="contents" class="pop toc" popover aria-labelledby="contents-title">
 <div class="pop-head"><p class="pop-title" id="contents-title">Contents</p><span class="pop-meta" dir="ltr">${contents.length} ${contents.length === 1 ? 'section' : 'sections'}</span>
 <button type="button" class="fold-all" data-fold-all aria-label="Collapse all sections" title="Collapse all sections">${icon('chevrons-down-up', 18)}${icon('chevrons-up-down', 18)}</button></div>
+<label class="toc-search">${icon('search', 16)}<input type="search" autocomplete="off" dir="auto" placeholder="Find a section" aria-label="Find a section" data-find></label>
+<p class="toc-empty" hidden role="status">No matching sections</p>
 <ol class="toc-list">${contentsList(contents)}</ol>
 </nav>`;
 }
@@ -112,11 +114,13 @@ export function renderPage({ collection, config, heading, page, fontCss, notices
     ? settingsKey + '-answers-' + createHash('sha256').update(JSON.stringify([collection.code, heading, body])).digest('hex')
     : '';
   const toc = contentsPanel(contents);
+  const minutes = Math.max(1, Math.ceil((page.wordCount ?? 0) / 220));
   const needsViewer = hasFigures || hasMath;
   const script = `\n${READER}(${needsViewer ? VIEWER : 'null'});\n`;
   const tools = [
     toc ? `<button type="button" class="tool" data-return hidden aria-label="Return to reading position" title="Return to reading position">${icon('corner-up-left')}</button>` : '',
     hasAnswers ? `<button type="button" class="tool tool-labelled" data-answers-toggle aria-pressed="false">${icon('eye')}${icon('eye-off')}<span class="tool-label">Hide answers</span></button>` : '',
+    `<button type="button" class="tool" data-switch-theme aria-label="Switch to light theme" title="Switch to light theme">${icon('sun', 18)}${icon('moon', 18)}</button>`,
     `<button type="button" class="tool" popovertarget="reading-settings" aria-expanded="false" aria-label="Reading settings" title="Reading settings" data-settings-open>${icon('a-large-small')}</button>`,
   ].join('');
   const contentsButton = toc
@@ -154,10 +158,11 @@ ${contentsButton}<a class="bar-id" href="#top" aria-label="Back to the top: ${es
 </div>
 </header>
 ${toc}
-<article class="sheet" id="top">
+<article class="sheet" id="top"${page.chapter ? ` data-page-key="${page.chapter}"` : ''}>
 <header class="doc-head">
-<p class="doc-course"><span class="doc-code" translate="no">${esc(collection.code)}</span> <span>${esc(collection.title)}</span></p>
-<h1 class="title">${label ? label + ' ' : ''}<span class="title-text"${textDirection(heading.title) === 'rtl' && direction !== 'rtl' ? ' lang="ar" dir="rtl"' : ' dir="auto"'}>${esc(heading.title)}</span>${subtitle ? ' ' + subtitle : ''}</h1>
+<p class="doc-course"><span class="doc-code" translate="no">${icon('book-open', 17)}${esc(collection.code)}</span> <span>${esc(collection.title)}</span></p>
+<h1 class="title">${label ? label + ' ' : ''}<span class="title-text"${textDirection(heading.title) === 'rtl' && direction !== 'rtl' ? ' lang="ar" dir="rtl"' : ' dir="auto"'}>${!config.headingPattern && page.titleHtml || esc(heading.title)}</span>${subtitle ? ' ' + subtitle : ''}</h1>
+<p class="reading-time" lang="en" dir="ltr">${icon('clock', 15)}About ${minutes} min read</p>
 </header>
 <main class="doc flow" id="content" tabindex="-1">
 ${body}

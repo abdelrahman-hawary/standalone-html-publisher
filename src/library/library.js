@@ -13,6 +13,7 @@
   const normalize = text => text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
   const themeKey = root.dataset.settings + '-theme';
   let courses = new Map();
+  const chapters = new Map();
   let selected = '';
   let active, previous;
   let shelfTop = 0;
@@ -56,7 +57,7 @@
     const article = page.querySelector('article');
     article.querySelectorAll('button, svg, .katex-mathml').forEach(el => el.remove());
     return {
-      code, course, title, label, digest, body: new Blob([bytes], { type: 'text/html' }),
+      code, course, title, label, digest, key: article.dataset.pageKey, body: new Blob([bytes], { type: 'text/html' }),
       search: normalize([code, course, title, label, article.textContent].join(' ')),
     };
   }
@@ -79,9 +80,11 @@
       active = previous = null;
       byId('resume').hidden = true;
       courses = new Map();
+      chapters.clear();
       for (const [digest, , dark, light] of editions) {
         const item = found.get(digest);
         if (!item) continue;
+        if (item.key) chapters.set(item.key, item);
         item.color = `light-dark(${light}, ${dark})`;
         if (!courses.has(item.code)) courses.set(item.code, []);
         courses.get(item.code).push(item);
@@ -209,12 +212,20 @@
     current.scrollIntoView({ block: 'nearest' });
   }
 
-  async function open(item) {
+  function showChapter(hash) {
+    showReader();
+    if (!hash) return;
+    const view = active.frame.contentWindow;
+    view.location.hash = hash;
+    view.document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
+  }
+
+  async function open(item, hash) {
     if (catalog.hasAttribute('aria-busy')) return;
-    if (item === active?.item) return showReader();
+    if (item === active?.item) return showChapter(hash);
     if (item === previous?.item) {
       [active, previous] = [previous, active];
-      return showReader();
+      return showChapter(hash);
     }
     catalog.setAttribute('aria-busy', 'true');
     const frame = document.createElement('iframe');
@@ -230,6 +241,18 @@
       const bar = doc?.querySelector('.bar-inner');
       if (!bar) return failed();
       frame.onload = null;
+      // Resolve cross-document references only against the chosen, verified files.
+      for (const link of doc.querySelectorAll('a[data-chapter]')) {
+        const target = chapters.get(link.dataset.chapter);
+        if (!target) {
+          link.replaceWith(...link.childNodes);
+          continue;
+        }
+        link.addEventListener('click', event => {
+          event.preventDefault();
+          open(target, link.hash || '#top');
+        });
+      }
       // srcdoc inherits the catalog's base URL. Keep local jumps in the reader.
       // Its contents menu already handles its own links and prevents the default.
       doc.addEventListener('click', event => {
@@ -246,7 +269,7 @@
       previous = active;
       active = { item, frame };
       catalog.removeAttribute('aria-busy');
-      showReader();
+      showChapter(hash);
     };
     try {
       frame.srcdoc = await item.body.text();

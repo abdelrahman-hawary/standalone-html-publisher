@@ -1,11 +1,11 @@
 {
   "name": "standalone-html-publisher",
-  "version": "2026.12.5",
+  "version": "2026.12.6",
   "release": {
-    "build": 6
+    "build": 7
   },
   "private": true,
-  "description": "Turn Markdown study material into self-contained offline HTML, verified in Chromium, Firefox and WebKit before publication.",
+  "description": "Publish Markdown books, references and study guides as self-contained offline HTML, verified in Chromium, Firefox and WebKit before publication.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -32,6 +32,7 @@
     "verify": "node src/cli.mjs verify",
     "library": "node src/cli.mjs library",
     "publish": "node src/cli.mjs publish",
+    "dist": "bash scripts/distribute.sh",
     "test": "node --test test/*.test.mjs",
     "recover": "node src/cli.mjs recover"
   },

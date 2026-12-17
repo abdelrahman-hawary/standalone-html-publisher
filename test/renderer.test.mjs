@@ -218,7 +218,7 @@ test('SQL syntax templates are highlighted and keep their brackets', async () =>
   assert.match(html, /<div class="code-bar"><span class="code-lang">SQL<\/span>/);
 });
 
-test('the document header names the course and the title, without counts or reading time', async () => {
+test('the document header names the course and the title, with a separate reading estimate', async () => {
   const markdown = '# Example\n\n## One\n\nText.\n\n## Two\n\nMore text.';
   const html = page({
     collection, config: templateConfig, heading: { title: 'Example', label: 'Lecture 01' },
@@ -226,8 +226,9 @@ test('the document header names the course and the title, without counts or read
     page: await render({ markdown, srcPath: path.join(sourceRoot, 'input.md'), sourceRoot }),
   });
   const head = html.match(/<header class="doc-head">([\s\S]*?)<\/header>/)[1];
-  assert.match(head, /<p class="doc-course"><span class="doc-code" translate="no">TEST<\/span> <span>Test collection<\/span><\/p>\s*<h1 class="title">/);
-  assert.doesNotMatch(head, /min read|sections/);
+  assert.match(head, /<p class="doc-course"><span class="doc-code" translate="no"><svg[^>]*>[\s\S]*?<\/svg>TEST<\/span> <span>Test collection<\/span><\/p>\s*<h1 class="title">/);
+  assert.match(head, /About 1 min read/);
+  assert.doesNotMatch(head, /sections/);
   assert.match(html, /<span class="pop-meta"[^>]*>2 sections<\/span>/);
 });
 
@@ -381,6 +382,17 @@ test('folded sections stay reachable by link and the contents can be put away', 
   const tab = await browser.newPage({ viewport: { width: 1440, height: 800 }, reducedMotion: 'reduce' });
   await tab.setContent(html);
   const detail = tab.locator('#detail');
+  const search = tab.locator('[data-find]');
+  await search.fill('no such section');
+  assert.equal(await tab.locator('.toc-empty').isVisible(), true);
+  await search.press('Escape');
+  assert.equal(await search.inputValue(), '');
+  await search.fill('detail');
+  assert.equal(await tab.locator('#contents a[href="#detail"]').isVisible(), true);
+  await search.press('Enter');
+  assert.equal(await tab.evaluate(() => document.activeElement.id), 'detail');
+  await tab.click('[data-switch-theme]');
+  assert.equal(await tab.getAttribute('html', 'data-theme'), 'light');
   await tab.click('[data-fold-all]');
   assert.equal(await detail.isVisible(), false);
   assert.equal(await tab.getAttribute('[data-fold-all]', 'aria-label'), 'Expand all sections');

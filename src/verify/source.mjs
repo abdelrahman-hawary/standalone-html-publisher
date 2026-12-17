@@ -1,121 +1,60 @@
-// Source facts for verification, read with simple Markdown scanning that is independent of the
-// build's parser: words, code listings, TeX, figures, marked answers and correct choices.
+// Verify body content from a fresh token stream, without running the renderer,
+// question styling, link resolver or HTML serialization.
+import { markdownParser, plainText, fenceLanguage } from '../render/parser.mjs';
 
-function scanSource(markdown) {
-  const code = [];
-  const prose = [];
-  let fence = null;
-  let buf = [];
-  for (const line of markdown.split('\n')) {
-    const m = line.match(/^(\s*)(`{3,}|~{3,})\s*([\w-]*)\s*$/);
-    if (fence) {
-      if (m && m[2][0] === fence.marker[0] && m[2].length >= fence.marker.length && !m[3]) {
-        code.push({ lang: fence.lang, text: buf.join('\n') });
-        fence = null;
-        buf = [];
-      } else {
-        buf.push(line.slice(Math.min(fence.indent, line.match(/^\s*/)[0].length)));
-      }
-      continue;
-    }
-    if (m) {
-      fence = { marker: m[2], lang: m[3].toLowerCase(), indent: m[1].length };
-      continue;
-    }
-    prose.push(line);
-  }
-  if (fence) throw new Error('Unclosed code fence in source');
-  return { code, prose: prose.join('\n') };
-}
-
-const isEscaped = (s, i) => {
-  let n = 0;
-  for (let j = i - 1; j >= 0 && s[j] === '\\'; j--) n++;
-  return n % 2 === 1;
-};
-
-/** Math segments in reading order, and the prose with math removed. */
-function scanMath(prose) {
-  const noSpans = prose.replace(/`[^`\n]*`/g, (s) => s.replace(/\$/g, '\u0000'));
-  const math = [];
-  let text = '';
-  let i = 0;
-  while (i < noSpans.length) {
-    if (noSpans[i] === '$' && !isEscaped(noSpans, i)) {
-      if (noSpans[i + 1] === '$') {
-        const end = noSpans.indexOf('$$', i + 2);
-        if (end > -1) {
-          math.push(noSpans.slice(i + 2, end));
-          text += ' ';
-          i = end + 2;
-          continue;
-        }
-      } else if (noSpans[i + 1] && !/\s/.test(noSpans[i + 1])) {
-        let j = i + 1;
-        let end = -1;
-        // Inline math may wrap within a paragraph or list item, never across blocks.
-        const blockEnd = (k) => noSpans[k] === '\n' && /^\n\s*(\n|[-*+] |\d+\. |#|>|$)/.test(noSpans.slice(k, k + 8));
-        while (j < noSpans.length && !blockEnd(j)) {
-          if (noSpans[j] === '$' && !isEscaped(noSpans, j)) {
-            if (noSpans[j + 1] === '$') {
-              j += 2;
-              continue;
-            }
-            if (!/\s/.test(noSpans[j - 1])) {
-              end = j;
-              break;
-            }
-          }
-          j++;
-        }
-        if (end > i + 1) {
-          math.push(noSpans.slice(i + 1, end));
-          text += ' ';
-          i = end + 1;
-          continue;
-        }
-      }
-    }
-    text += noSpans[i];
-    i++;
-  }
-  return { math, text: text.replace(/\u0000/g, '$') };
-}
-
+const parser = markdownParser();
 export const normTex = (s) => s.replace(/\s+/g, ' ').trim();
 export const words = (s) => s.normalize('NFC').match(/[\p{L}\p{M}\p{N}]+/gu) || [];
-
-// Emphasis may start or end inside a word ("و**النص**"), so its marks go without leaving a gap.
-// Code spans keep their asterisks.
-const EMPHASIS = /`[^`\n]*`|(?<![\\*])(\*{1,3})(?=[^\s*])((?:[^*|\n]|\n(?!\s*(?:\n|[-+>#]|\d+[.)])))+?)(?<=[^\s\\])\1(?!\*)/g;
 
 const previousLine = (lines, i) => {
   for (let j = i - 1; j >= 0; j--) if (lines[j].trim()) return lines[j].trim();
   return '';
 };
 
-export function sourceFacts(markdown) {
-  const { code, prose } = scanSource(markdown);
-  const { math, text } = scanMath(prose);
-  const lines = prose.split('\n');
-  const h1 = lines.find((l) => /^# /.test(l)).slice(2);
-  const body = text
-    .split('\n')
-    .filter((l) => !/^# /.test(l))
-    .join('\n')
-    .replace(/^(\s*>)*\s*\d+[.)]\s/gm, ' ')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, ' $1 ')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, ' $1 ')
-    .replace(EMPHASIS, (match, marks, inner) => (marks ? inner : match))
-    .replace(/\\([\\`*_{}[\]()#+\-.!$|>])/g, '$1');
+export function sourceFacts(markdown, fallback = '') {
+  const tokens = parser.parse(markdown, {});
+  const code = [];
+  const math = [];
+  const titleMath = [];
+  const body = [];
+  const lines = [];
+  let figures = 0;
+  let h1;
+  for (const [i, t] of tokens.entries()) {
+    if (t.type === 'fence' || t.type === 'code_block') {
+      code.push({ lang: fenceLanguage(t), text: t.content.replace(/\n$/, '') });
+    } else if (t.type === 'math_block') {
+      math.push(t.content);
+    } else if (t.type === 'note_label') {
+      body.push(t.content);
+    } else if (t.type === 'inline') {
+      if (tokens[i - 1]?.tag === 'h1' && !tokens[i - 1].level && h1 === undefined) {
+        h1 = plainText(t).trim();
+        for (const child of t.children) if (child.type === 'math_inline') titleMath.push(child.content);
+        continue;
+      }
+      if (tokens[i - 1]?.type === 'paragraph_open' && !tokens[i - 1].hidden) lines.push(t.content);
+      const kids = t.children.filter(c => c.type !== 'softbreak' && !(c.type === 'text' && !c.content.trim()));
+      const caption = kids.length === 1 && tokens[i - 1]?.type === 'paragraph_open';
+      body.push(t.children.map(c => {
+        if (c.type === 'image') {
+          figures++;
+          return caption ? plainText(c) : '';
+        }
+        if (c.type === 'math_inline') math.push(c.content);
+        if (['softbreak', 'hardbreak', 'math_inline'].includes(c.type) || /^<br/i.test(c.content) && c.type === 'html_inline') return ' ';
+        return ['text', 'code_inline', 'note_ref'].includes(c.type) ? c.content : '';
+      }).join(''));
+    }
+  }
   return {
-    h1,
-    code: code.filter((c) => c.lang !== 'mermaid'),
-    diagrams: code.filter((c) => c.lang === 'mermaid').length,
-    figures: (prose.match(/!\[[^\]]*\]\([^)]*\)/g) || []).length,
-    math: math.map(normTex),
-    words: words(body),
-    correct: lines.filter((l) => /^\s*[-*] .*✓\s*$/.test(l)).length,
+    h1: h1 || fallback,
+    code: code.filter(c => c.lang !== 'mermaid'),
+    diagrams: code.filter(c => c.lang === 'mermaid').length,
+    figures,
+    math: [...titleMath, ...math].map(normTex),
+    words: words(body.join(' ')),
+    correct: tokens.filter((t, i) => t.type === 'inline' && tokens[i - 2]?.type === 'list_item_open' && /✓\s*$/.test(t.content)).length,
     marked: lines.filter((line, i) =>
       /^\*\*(?:Answer|Solution)s?(?:\s*(?:\([^)]*\)|[—–-]\s+[^*]+))?(?::\*\*|\*\*(?:\s*$|\s*[:·]))/i.test(line) ||
       (/^\*\*[A-H]\.\*\*\s+\S/.test(line) && /^\*\*(?:Q\d{1,3}|\d{1,3}\.)\s[^*]*\*\*\s*$/.test(previousLine(lines, i)))).length,

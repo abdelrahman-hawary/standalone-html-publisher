@@ -253,3 +253,20 @@ test('an intermediate symlink cannot bring files from outside the collection int
   fs.symlinkSync(fixture(t, {}).root, path.join(root, 'course'));
   assert.throws(() => discoverDocuments(loadConfig({ config })), /escapes the collection/);
 });
+
+test('verification presets and extended asset types are bound to the build', async t => {
+  const { inputDigest } = await import('../src/stage.mjs');
+  const { root, config } = fixture(t, {}, ['a.MD', 'nested/b.markdown']);
+  const defaults = loadConfig({ config });
+  assert.equal(defaults.profile, 'full');
+  assert.equal(discoverDocuments(defaults).length, 2);
+  const prior = inputDigest(defaults);
+  fs.writeFileSync(path.join(root, 'content', 'photo.JPG'), 'bitmap');
+  assert.notEqual(inputDigest(defaults), prior);
+  fs.writeFileSync(config, JSON.stringify({ publish: { profile: 'collection' } }));
+  assert.equal(loadConfig({ config }).profile, 'collection');
+  fs.writeFileSync(config, JSON.stringify({ publish: { profile: 'unchecked' } }));
+  assert.throws(() => loadConfig({ config }), /profile/);
+  fs.writeFileSync(config, JSON.stringify({ fallbackFonts: [{ file: '../font.ttf', license: 'license.txt' }] }));
+  assert.throws(() => loadConfig({ config }), /font asset/);
+});

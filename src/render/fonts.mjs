@@ -155,7 +155,7 @@ function charset(...texts) {
  * Prepare every face once from the whole corpus: `proseText` is read in Inter, `codeText`
  * (code blocks and inline code) in JetBrains Mono, `figureText` in the figures' own faces.
  */
-export async function loadFonts({ proseText, codeText, figureText }) {
+export async function loadFonts({ fallbackFonts = [], proseText, codeText, figureText }) {
   const text = charset(UI_TEXT, proseText);
   const code = charset(codeText);
   const figure = charset(figureText.replace(/\s+/g, ' '));
@@ -163,9 +163,12 @@ export async function loadFonts({ proseText, codeText, figureText }) {
   // Reading text: Inter, then symbols; code: JetBrains Mono, then the monospaced fallback.
   const symbolChars = missingFrom(INTER[0].file, text);
   const monoChars = missingFrom(MONO.file, code);
+  const extra = fallbackFonts.map(font => face('Reader Fallback', 400, 'normal', font.file));
+  const unsupported = ch => !/[\u200c\u200d\ufe0e\ufe0f]/u.test(ch) &&
+    !extra.some(font => coverage(font.file).has(ch.codePointAt(0)));
   const unprintable = [
-    ...missingFrom(SYMBOLS.file, symbolChars).map((ch) => `text "${ch}"`),
-    ...missingFrom(MONO_FALLBACK.file, monoChars).map((ch) => `code "${ch}"`),
+    ...missingFrom(SYMBOLS.file, symbolChars).filter(unsupported).map((ch) => `text "${ch}"`),
+    ...missingFrom(MONO_FALLBACK.file, monoChars).filter(unsupported).map((ch) => `code "${ch}"`),
   ];
 
   const css = { text: [], italic: [], arabic: [], figures: new Map() };
@@ -175,6 +178,7 @@ export async function loadFonts({ proseText, codeText, figureText }) {
   css.text.push(await embed(MONO, code));
   if (symbolChars.length) css.text.push(await embed(SYMBOLS, symbolChars));
   if (monoChars.length) css.text.push(await embed(MONO_FALLBACK, monoChars));
+  if (extra.length) css.text.push(...await embedSplit(extra, [...new Set([...symbolChars, ...monoChars])]));
   const arabic = [...new Set(proseText + codeText)].filter((ch) => ARABIC_RE.test(ch));
   if (arabic.length) {
     const drawn = await coverageOf(ARABIC[0].file, arabic);
@@ -216,6 +220,7 @@ export async function loadFonts({ proseText, codeText, figureText }) {
     notice(license('Inter-OFL.txt')),
     notice(license('JetBrainsMono-OFL.txt')),
     notice(packageLicense('@fontsource/source-serif-4')),
+    ...fallbackFonts.map(font => notice(font.license)),
   ];
   if (symbolChars.length) common.push(notice(license('Noto-LICENSE.txt')));
   const dejavu = notice(license('DejaVu-LICENSE.txt'));
@@ -226,7 +231,7 @@ export async function loadFonts({ proseText, codeText, figureText }) {
 
   return {
     /** Include only the relevant runtime license texts with each standalone page. */
-    forPage({ html, hasMath, hasArabic, hasItalic }) {
+    forPage({ html, titleHtml = '', hasMath, hasArabic, hasItalic }) {
       const parts = [...css.text];
       const notices = [...common];
       if (hasItalic) parts.push(...css.italic);
@@ -238,7 +243,7 @@ export async function loadFonts({ proseText, codeText, figureText }) {
       if (familiesInFigures.includes('Open Sans')) notices.push(openSans);
       if (hasArabic) notices.push(arabicNotice);
       if (hasMath) {
-        const tokens = classTokens(html);
+        const tokens = classTokens(titleHtml + html);
         const families = new Set(['KaTeX_Main', 'KaTeX_Math']);
         for (const t of katex.triggers) if (t.classes.every((c) => tokens.has(c))) families.add(t.family);
         for (const family of [...families].sort()) parts.push(katexCss.get(family));

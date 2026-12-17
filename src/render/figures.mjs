@@ -1,4 +1,4 @@
-// Figures: SVG and PNG files from the sources, embedded inline, and Mermaid diagrams
+// Figures: SVG and bitmap files from the sources, embedded inline, and Mermaid diagrams
 // pre-rendered to static SVG in headless Chromium at build time.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -184,6 +184,17 @@ export class FigureRenderer {
     await this.page.evaluate(() => document.fonts.ready);
   }
 
+  // Use the same image decoder as the reader, including EXIF orientation.
+  async imageSize(data) {
+    if (!this.page) await this.start();
+    return this.page.evaluate(async src => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      return { width: image.naturalWidth, height: image.naturalHeight };
+    }, data);
+  }
+
   /** Inline an SVG and trim empty canvas around its drawing. */
   async svg(raw, scope, labelledBy, options) {
     if (!this.page) await this.start();
@@ -270,7 +281,8 @@ export class FigureRenderer {
 }
 
 /** Embed an image referenced from Markdown. Paths must stay inside `sourceRoot`. */
-export async function renderImage({ mdDir, sourceRoot, src, alt, index, number, renderer }) {
+export async function renderImage({ mdDir, sourceRoot, src, alt, index, number, renderer, inline = false }) {
+  if (/^(?:[a-z][\w+.-]*:|[\\/])/i.test(src)) throw new Error('Only local figure paths are supported: ' + src);
   const abs = path.resolve(mdDir, decodeURIComponent(src.trim()));
   if (!isWithin(sourceRoot, abs)) {
     throw new Error(`Figure path leaves the source folder: ${src}`);
@@ -284,14 +296,15 @@ export async function renderImage({ mdDir, sourceRoot, src, alt, index, number, 
   const ext = path.extname(abs).toLowerCase();
   if (ext === '.svg') {
     const svg = await renderer.svg(fs.readFileSync(abs, 'utf8'), `fig-${index}`, caption ? captionId : null);
+    if (inline) return '<span class="inline-figure" role="img" aria-label="' + escapeHtml(caption) + '">' + svg.markup + '</span>';
     return svgFigure(svg, { caption, captionId, kind: 'svg', number });
   }
-  if (ext === '.png') {
-    const buf = fs.readFileSync(abs);
-    const { width, height } = pngSize(buf);
-    const img = `<img src="data:image/png;base64,${buf.toString('base64')}" width="${width}" height="${height}" alt="${escapeHtml(caption)}" decoding="async">`;
-    // Allow a full overview on smaller screens and cap inline size at the source pixels.
-    return figureHtml(img, { caption, captionId, kind: 'png', preferredEm: width / 1.35 / 16, floorPx: 0, number, aspect: height / width, nativeWidth: width });
-  }
-  throw new Error(`Unsupported figure format ${ext}: ${abs}`);
+  const type = new Map([['.png', 'png'], ['.jpg', 'jpeg'], ['.jpeg', 'jpeg'], ['.webp', 'webp'], ['.gif', 'gif']]).get(ext);
+  if (!type) throw new Error('Unsupported figure format ' + ext + ': ' + abs);
+  const buf = fs.readFileSync(abs);
+  const data = 'data:image/' + type + ';base64,' + buf.toString('base64');
+  const { width, height } = type === 'png' ? pngSize(buf) : await renderer.imageSize(data);
+  const img = '<img src="' + data + '" width="' + width + '" height="' + height + '" alt="' + escapeHtml(caption) + '" decoding="async">';
+  if (inline) return img;
+  return figureHtml(img, { caption, captionId, kind: type, preferredEm: width / 1.35 / 16, floorPx: 0, number, aspect: height / width, nativeWidth: width });
 }

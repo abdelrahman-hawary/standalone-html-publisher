@@ -20,7 +20,8 @@ test('library uses only selected, verified pages and publishes the exact checked
     const folder = path.join(root, course.code, 'content');
     fs.mkdirSync(folder, { recursive: true });
     for (const n of ['1', '2']) {
-      fs.writeFileSync(path.join(folder, n + '.md'), '# Topic ' + n + '\n\n## Exercise\n\n**12. Solve this**\n\n**Answer:** Done\n\n## Notes\n\n' + course.code + n + ' searchable.');
+      fs.writeFileSync(path.join(folder, n + '.md'), '# Topic ' + n + '\n\n## Exercise\n\n**12. Solve this**\n\n**Answer:** Done\n\n## Notes\n\n' + course.code + n + ' searchable.' +
+        (n === '1' ? '\n\n[Next](2.md#notes)' : ''));
     }
   }
   const config = loadConfig({ config: file, out: path.join(root, 'stage') });

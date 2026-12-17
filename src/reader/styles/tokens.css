@@ -7,9 +7,9 @@
   --scale: 1;
 
   /* Source Serif 4 carries reading; Inter carries the interface and labels. */
-  --sans: 'Inter', 'Notes Symbols', 'Vazirmatn', system-ui, sans-serif;
-  --serif: 'Source Serif 4', 'Inter', 'Notes Symbols', 'Vazirmatn', Georgia, serif;
-  --mono: 'JetBrains Mono', 'Notes Mono Fallback', 'Vazirmatn', ui-monospace, monospace;
+  --sans: 'Inter', 'Notes Symbols', 'Vazirmatn', 'Reader Fallback', system-ui, sans-serif;
+  --serif: 'Source Serif 4', 'Inter', 'Notes Symbols', 'Vazirmatn', 'Reader Fallback', Georgia, serif;
+  --mono: 'JetBrains Mono', 'Notes Mono Fallback', 'Vazirmatn', 'Reader Fallback', ui-monospace, monospace;
 
   /* The reading unit grows with the viewport (reading distance) and with the reader's text size:
      17px on a phone, about 19.5px on a laptop, 22px on a large monitor. */

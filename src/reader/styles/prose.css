@@ -327,3 +327,48 @@ code {
     white-space: nowrap;
   }
 }
+
+.doc img,
+.doc .inline-figure > svg {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+
+.doc :is(.figure, .code, .table-scroll) {
+  max-width: 100%;
+}
+
+.doc kbd {
+  padding: 0.12em 0.35em;
+  border: 1px solid var(--rule-strong);
+  border-bottom-width: 2px;
+  border-radius: 0.35em;
+  background: var(--surface);
+  color: var(--code-ink);
+  font: 0.84em/1.4 var(--mono);
+}
+
+.doc .footnote {
+  padding-block-start: 0.7em;
+  border-block-start: 1px solid var(--rule);
+  font-size: 0.9em;
+  color: var(--ink2);
+}
+
+.footnote:target,
+.doc [role='doc-noteref']:target {
+  background-color: var(--accent-surface);
+}
+
+.doc .task {
+  list-style: none;
+}
+
+.task input {
+  accent-color: var(--accent);
+  inline-size: 1em;
+  block-size: 1em;
+  margin-inline: -1.45em 0.45em;
+  font-size: inherit;
+}

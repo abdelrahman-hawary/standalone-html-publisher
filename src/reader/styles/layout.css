@@ -16,11 +16,12 @@
   padding: 0 var(--pad);
   border: 1px solid var(--rule);
   border-radius: var(--r-panel);
-  background: var(--page);
+  background: linear-gradient(to bottom, color-mix(in oklch, var(--heading) 6%, var(--page)), var(--page) 18rem);
+  box-shadow: 0 16px 48px -32px color-mix(in oklab, var(--title) 20%, transparent);
   container: page / inline-size;
   isolation: isolate;
   font-size: var(--u);
-  line-height: 1.7;
+  line-height: 1.74;
   scroll-margin-top: 6rem;
 }
 
@@ -57,7 +58,7 @@
   display: grid;
   grid-template-columns: var(--reading-tracks);
   align-content: start;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .doc:focus {
@@ -100,18 +101,38 @@
 }
 
 .doc-head {
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   hyphens: manual;
   padding: clamp(1.6rem, 1rem + 2.5vw, 3.5rem) 0 clamp(1.3rem, 0.75rem + 1.7vw, 2.5rem);
-  margin-bottom: 1.5em;
+  margin-bottom: 1.35em;
   border-bottom: 1px solid var(--rule);
+  position: relative;
+}
+
+.doc-head::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  inset-inline-start: 0;
+  height: 3px;
+  width: 3.2em;
+  background: var(--accent);
+}
+
+.reading-time {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  margin: 1.18em 0 0;
+  font: 500 0.74em/1.4 var(--sans);
+  color: var(--ink3);
 }
 
 /* The course the document belongs to, set quietly above the title: it identifies the page on
    screen, in print and when saved, where the toolbar is absent. */
 .doc-course {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.15em 0.65em;
   margin: 0 0 0.85em;
   font: 500 0.8em/1.45 var(--sans);
@@ -130,6 +151,9 @@
 }
 
 .doc-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
   flex: none;
   max-width: 40%;
   font-weight: 600;
@@ -155,7 +179,7 @@
 .title-text {
   order: 1;
   /* Never larger than the sheet can hold: long words at large text sizes stay on screen. */
-  font: 600 min(clamp(1.72em, 1.2em + 1.67vw, 2.55em), 10.5cqi) / 1.13 var(--serif);
+  font: 600 min(clamp(1.82em, 1.23em + 1.67vw, 2.6em), 10.5cqi) / 1.15 var(--serif);
   font-feature-settings: normal;
   letter-spacing: -0.026em;
   color: var(--title);

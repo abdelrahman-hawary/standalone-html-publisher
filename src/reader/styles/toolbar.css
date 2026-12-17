@@ -222,3 +222,25 @@
     display: none;
   }
 }
+
+[data-theme='light'] [data-switch-theme] svg:first-child,
+[data-theme='dark'] [data-switch-theme] svg:last-child {
+  display: none;
+}
+
+[data-switch-theme] {
+  color: var(--subheading);
+}
+
+/* The settings panel still has all three theme choices at high zoom. */
+@media (max-width: 30rem) {
+  .bar-inner:has([data-return]:not([hidden])) [data-switch-theme] {
+    display: none;
+  }
+}
+
+@media (max-width: 23rem) {
+  .tool[data-switch-theme] {
+    display: none;
+  }
+}

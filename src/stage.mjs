@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { GENERATOR } from './version.mjs';
 import { ENGINES } from './config.mjs';
 import { checkOutputRoot, listExistingNotes, sourceFiles } from './collection.mjs';
 import { writeFiles } from './output.mjs';
@@ -48,9 +49,12 @@ function digestOf(files) {
 // Include assets as well as Markdown so a revised diagram invalidates a verified build.
 export function inputDigest(config, entries = sourceFiles(config)) {
   const hash = createHash('sha256');
-  hash.update(JSON.stringify([config.root, config.file, sha256(fs.readFileSync(config.file))]));
+  hash.update(JSON.stringify([GENERATOR, config.root, config.file, sha256(fs.readFileSync(config.file))]));
+  for (const { file, license } of config.fallbackFonts ?? []) {
+    for (const asset of [file, license]) hash.update(sha256(fs.readFileSync(asset)));
+  }
   for (const { file } of entries) {
-    if (!/\.(md|svg|png)$/i.test(file)) continue;
+    if (!/\.(md|markdown|svg|png|jpe?g|gif|webp)$/i.test(file)) continue;
     if (!fs.lstatSync(file).isFile()) throw new Error(`Not a regular input file: ${file}`);
     hash.update(JSON.stringify([path.relative(config.root, file), sha256(fs.readFileSync(file))]));
   }

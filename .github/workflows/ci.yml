@@ -48,3 +48,13 @@ jobs:
           diff -r "$PUBLISHER_STAGE/output" examples/output
           cmp "$PUBLISHER_STAGE/Library.html" examples/Library.html
           git diff --exit-code
+      - name: Check the distribution archive
+        run: |
+          npm run dist -- "$RUNNER_TEMP/distribution"
+          cd "$RUNNER_TEMP/distribution"
+          tar -xzf standalone-html-publisher-*.tar.gz
+          cd standalone-html-publisher-*/
+          npm ci --ignore-scripts
+          node src/cli.mjs --version
+          npm run build -- --config examples/example.config.json --out "$RUNNER_TEMP/from-archive"
+          diff -r "$RUNNER_TEMP/from-archive/output" "$RUNNER_TEMP/stage/output"

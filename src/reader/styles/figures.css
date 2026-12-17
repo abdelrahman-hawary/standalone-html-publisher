@@ -9,7 +9,7 @@
   font-family: var(--sans);
 }
 
-.figure[data-kind='png'] {
+.figure:has(.figure-frame > img) {
   max-inline-size: var(--fig-native);
 }
 

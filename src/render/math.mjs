@@ -118,10 +118,11 @@ function mathInlineRule(state, silent) {
         pos += 2;
         continue;
       }
-      if (!/\s/.test(state.src.charAt(pos - 1))) {
-        end = pos;
-        break;
-      }
+      // A dollar before a price or following whitespace starts a new candidate.
+      // Never consume the opening delimiter of a later expression to close this one.
+      if (/\s/.test(state.src.charAt(pos - 1)) || /\d/.test(state.src.charAt(pos + 1))) return false;
+      end = pos;
+      break;
     }
     pos++;
   }

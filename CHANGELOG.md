@@ -1,0 +1,14 @@
+# Changelog
+
+## 2026.12.6 · Build 7
+
+- Publish linked books and reference material. Resolve Markdown destinations after filename mapping, retain page anchors and check chapter and section targets in the browser.
+- Read footnotes in place, follow backlinks, display task lists, and render inline keyboard keys, subscripts and superscripts. Preserve formatted titles and opening material.
+- Embed JPEG, WebP and GIF images alongside PNG and SVG, including inside paragraphs. Load additional Shiki grammars on demand. Accept indented listings and fence metadata.
+- Refresh the dark indigo and light pearl palettes. Filter the outline by heading, switch themes from the toolbar and see a reading estimate separate from the title.
+- Verify large collections with an explicit two-width profile. The full interaction, contrast, font and reflow checks remain the default. Check local font additions and image changes against the staged manifest.
+- Ship a source archive with locked dependencies and public examples. CI installs it in a fresh directory and compares the generated documents byte for byte.
+
+## 2026.12.5 · Build 6
+
+Introduced the verified offline study library, independent readers with collapsible sections and recoverable publication. See the [release history](https://github.com/abdelrahman-hawary/standalone-html-publisher/releases) for earlier builds.

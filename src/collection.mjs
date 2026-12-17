@@ -38,9 +38,9 @@ function classify(collection, baseName, relativeFolder) {
 
 export function discoverDocuments(config, outputRoot = config.root, files = sourceFiles(config)) {
   const seen = new Map();
-  return files.filter(entry => entry.file.endsWith('.md')).map(({ file: srcPath, collection, sourceRoot }) => {
+  return files.filter(entry => /\.(?:md|markdown)$/i.test(entry.file)).map(({ file: srcPath, collection, sourceRoot }) => {
     if (!fs.lstatSync(srcPath).isFile()) throw new Error(`Not a regular Markdown file: ${srcPath}`);
-    const baseName = path.basename(srcPath, '.md');
+    const baseName = path.parse(srcPath).name;
     const relativeFolder = path.relative(sourceRoot, path.dirname(srcPath)).split(path.sep).join('/');
     const { folder, outName, label } = classify(collection, baseName, relativeFolder);
     relativeLocation(folder, 'mapped folder', { empty: true });

@@ -9,7 +9,10 @@ export async function readPage(page) {
       ids.add(id);
     }
     const doc = document.querySelector('.doc');
+    const title = document.querySelector('h1').cloneNode(true);
+    title.querySelectorAll('.katex').forEach(node => node.replaceWith(node.querySelector('annotation').textContent));
     const clone = doc.cloneNode(true);
+    clone.querySelectorAll('br').forEach(n => n.replaceWith(' '));
     clone.querySelectorAll('.katex, .code, svg, .choice-mark, .expand-figure, .math-inspect, .fig-num, .figure-pan-hint, .reveal-toggle, .reveal-choice').forEach((n) => n.replaceWith(' '));
     const svgs = [...doc.querySelectorAll('.figure-frame > svg')].map((s) => {
       const r = s.getBoundingClientRect();
@@ -18,18 +21,20 @@ export async function readPage(page) {
       return { w: r.width, h: r.height, distortion: want ? Math.abs(r.width / r.height - want) / want : 0 };
     });
     return {
+      ids: [...ids],
+      links: [...doc.querySelectorAll('a[href]')].map(a => a.getAttribute('href')),
       duplicateIds: duplicates,
       h1Count: document.querySelectorAll('h1').length,
-      title: document.querySelector('h1').textContent,
+      title: title.textContent,
       copyright: document.querySelector('.copyright')?.textContent.trim() ?? '',
       notices: !!document.getElementById('publisher-notices')?.textContent.includes('Standalone HTML Publisher'),
       text: clone.textContent,
       code: [...doc.querySelectorAll('.code pre code')].map((c) => c.textContent),
-      tex: [...doc.querySelectorAll('.katex annotation[encoding="application/x-tex"]')].map((a) => a.textContent),
-      katexErrors: doc.querySelectorAll('.katex-error').length,
+      tex: [...document.querySelectorAll('.sheet .katex annotation[encoding="application/x-tex"]')].map((a) => a.textContent),
+      katexErrors: document.querySelectorAll('.sheet .katex-error').length,
       malformedMath: [...doc.querySelectorAll('msub, msup, msubsup, mfrac, munder, mover, munderover, mroot')]
         .filter((node) => node.children.length !== (['msubsup', 'munderover'].includes(node.localName) ? 3 : 2)).length,
-      figures: doc.querySelectorAll('.figure[data-kind="svg"] .figure-frame > svg, .figure[data-kind="png"] img').length,
+      figures: doc.querySelectorAll('.figure[data-kind="svg"] .figure-frame > svg, img, .inline-figure > svg').length,
       diagrams: doc.querySelectorAll('.figure[data-kind="diagram"] .figure-frame > svg').length,
       brokenImages: [...doc.querySelectorAll('img')].filter((i) => !i.complete || i.naturalWidth === 0).length,
       svgs,

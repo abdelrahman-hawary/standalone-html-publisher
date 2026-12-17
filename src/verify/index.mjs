@@ -39,7 +39,7 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
 
   const html = fs.readFileSync(doc.outPath, 'utf8');
   staticChecks(html).forEach(fail);
-  const src = sourceFacts(fs.readFileSync(doc.srcPath, 'utf8'));
+  const src = sourceFacts(fs.readFileSync(doc.srcPath, 'utf8'), doc.baseName);
 
   const context = await browser.newContext({
     viewport: { width: 1280, height: 860 },
@@ -117,16 +117,17 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
     });
     if (dom.unselectable) fail(`${dom.unselectable} text elements cannot be selected`);
 
-    // Every glyph must come from a font embedded in the file.
-    const systemFonts = engine === 'chromium' ? await systemFontUse(page) : [];
+    // The full release profile probes glyphs through the Chromium DevTools protocol.
+    const collection = config.profile === 'collection';
+    const systemFonts = engine === 'chromium' && !collection ? await systemFontUse(page) : [];
     for (const [family, sample] of systemFonts) fail(`system font "${family}" used for ${sample}`);
 
     // Layout at every width, theme and text size.
     const stats = { mathOverflow: {}, minLabel: {} };
-    for (const width of WIDTHS) {
+    for (const width of widths(config)) {
       await page.setViewportSize({ width, height: 900 });
       // Keep the same text geometry while comparing both themes.
-      for (const scale of SCALES) {
+      for (const scale of scales(config)) {
         for (const theme of ['light', 'dark']) {
           const m = await layoutMetrics(page, theme, scale);
           const at = `${width}px ${theme} ${scale}%`;
@@ -134,7 +135,7 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
           if (m.barOverflow > 0 || m.barButtonsOffscreen) fail(`${at}: toolbar does not fit (${m.barOverflow}px, ${m.barButtonsOffscreen} buttons off screen)`);
           if (m.offscreenChoices) fail(`${at}: ${m.offscreenChoices} options exceed their question width`);
           if (m.unmarked) fail(`${at}: ${m.unmarked} overflowing block(s) cannot be panned from the keyboard`);
-          if (width >= 768 && scale === 100 && m.mathOverflow) fail(`${at}: ${m.mathOverflow} equation(s) need sideways scrolling`);
+          if (!collection && width >= 768 && scale === 100 && m.mathOverflow) fail(`${at}: ${m.mathOverflow} equation(s) need sideways scrolling`);
           if (m.sheetOverflow > 0.5) fail(`${at}: the reading sheet extends past the viewport by ${m.sheetOverflow.toFixed(1)}px`);
           if (m.minLabel < 10.9) fail(`${at}: figure labels render at ${m.minLabel.toFixed(1)}px`);
           if (m.smallestMath < 0.85) fail(`${at}: an equation was set at ${(m.smallestMath * 100).toFixed(0)}% of the body text`);
@@ -151,155 +152,164 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
         }
       }
     }
-    await page.evaluate(() => {
-      document.documentElement.style.setProperty('--scale', '1');
-      document.documentElement.setAttribute('data-theme', 'light');
-    });
-    await page.setViewportSize({ width: 1280, height: 860 });
-
-    // Default browser font sizing changes rem-based chrome independently of the reading control.
-    await page.setViewportSize({ width: 320, height: 568 });
-    const fontPreference = await page.addStyleTag({ content: 'html{font-size:200%}' });
-    const enlarged = await layoutMetrics(page, 'light', 150);
-    if (enlarged.pageOverflow > 0 || enlarged.barOverflow > 0 || enlarged.barButtonsOffscreen) {
-      fail(`320px with 200% default font: overflow (page ${enlarged.pageOverflow}, toolbar ${enlarged.barOverflow}, offscreen buttons ${enlarged.barButtonsOffscreen})`);
-    }
-    await fontPreference.evaluate((style) => style.remove());
-    await page.evaluate(() => document.documentElement.style.setProperty('--scale', '1'));
-    await page.setViewportSize({ width: 1280, height: 860 });
-
-    // Every text color readable on what is painted behind it, and no ligatures in code (== must
-    // not become one glyph).
-    for (const theme of ['light', 'dark']) {
-      const text = await contrastCheck(page, theme);
-      if (text.ligatures) fail(`${theme}: ${text.ligatures} code element(s) render with ligatures`);
-      if (text.worst < 4.5) fail(`${theme}: text contrast ${text.worst.toFixed(2)} (${text.sample}) below 4.5`);
-    }
-    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
-
-    // WCAG 1.4.12: user text-spacing overrides must not clip or break anything.
-    for (const width of [390, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      const spaced = await textSpacingCheck(page);
-      if (spaced.pageOverflow > 0 || spaced.barOverflow > 0) fail(`${width}px text spacing: overflow (page ${spaced.pageOverflow}px, toolbar ${spaced.barOverflow}px)`);
-      if (spaced.clipped.length) fail(`${width}px text spacing: clipped text ${JSON.stringify(spaced.clipped.slice(0, 2))}`);
-    }
-    await page.setViewportSize({ width: 1280, height: 860 });
-
-    // Theme and text size, set from the reading settings, persist across a reload and apply
-    // before first paint.
-    const sheetSize = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.sheet')).fontSize));
-    const base = await sheetSize();
-    await page.click('[data-settings-open]');
-    const settingsBox = await page.evaluate(() => {
-      const r = document.getElementById('reading-settings').getBoundingClientRect();
-      return document.getElementById('reading-settings').matches(':popover-open') && r.left >= 0 && r.right <= innerWidth + 0.5;
-    });
-    if (!settingsBox) fail('reading settings did not open inside the viewport');
-    await page.click('[data-theme-choice][value="light"]', { force: true });
-    await page.click('[data-scale="up"]');
-    await page.click('[data-scale="up"]');
-    const scaled = await page.evaluate(() => ({
-      theme: document.documentElement.getAttribute('data-theme'),
-      readout: document.querySelector('[data-scale-readout]').textContent,
-      bar: parseFloat(getComputedStyle(document.querySelector('.bar-id')).fontSize),
-    }));
-    const grown = (await sheetSize()) / base;
-    if (scaled.theme !== 'light' || scaled.readout !== '120%' || Math.abs(grown - 1.2) > 0.01 || scaled.bar !== 14) {
-      fail(`reading settings: ${JSON.stringify({ base, grown, ...scaled })}`);
-    }
-    await page.keyboard.press('Escape');
-    await page.reload();
-    await page.evaluate(() => document.fonts.ready);
-    const kept = await page.evaluate(() => ({
-      theme: document.documentElement.getAttribute('data-theme'),
-      pref: document.documentElement.getAttribute('data-theme-pref'),
-      readout: document.querySelector('[data-scale-readout]').textContent,
-      checked: document.querySelector('[data-theme-choice]:checked')?.value,
-    }));
-    if (kept.theme !== 'light' || kept.pref !== 'light' || kept.readout !== '120%' || kept.checked !== 'light') fail(`settings not kept after reload: ${JSON.stringify(kept)}`);
-    await page.click('[data-settings-open]');
-    await page.click('[data-scale="reset"]');
-    await page.click('[data-theme-choice][value="auto"]', { force: true });
-    await page.keyboard.press('Escape');
-    const auto = await page.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), pref: document.documentElement.getAttribute('data-theme-pref') }));
-    if (auto.pref !== 'auto' || auto.theme !== 'light') fail(`auto theme does not follow the light system setting: ${JSON.stringify(auto)}`);
-    await page.click('[data-settings-open]');
-    await page.click('[data-theme-choice][value="dark"]', { force: true });
-    await page.keyboard.press('Escape');
-    if (await page.evaluate(() => document.documentElement.dataset.theme) !== 'dark') fail('the dark theme could not be chosen again');
-
-    // Figure viewer: opens from the keyboard, zooms, pans, fits, closes and returns focus.
-    if (dom.figures + dom.diagrams) {
-      const problems = await viewerCheck(page);
-      problems.forEach((p) => fail(`figure viewer: ${p}`));
-    }
-
-    // Equations that still pan open in the viewer, zoom as text, and return focus on close.
-    await page.setViewportSize({ width: 390, height: 844 });
-    await frames(page);
-    if (await page.locator('.math-inspect:not([hidden])').count()) {
-      const button = page.locator('.math-inspect:not([hidden])').first();
-      await button.scrollIntoViewIfNeeded();
-      await button.focus();
-      await page.keyboard.press('Enter');
-      await frames(page);
-      const before = await page.evaluate(() => ({
-        open: document.querySelector('.viewer').open,
-        kind: document.querySelector('.viewer-canvas').getAttribute('data-kind'),
-        size: parseFloat(document.querySelector('.viewer-canvas').style.fontSize),
-        katex: !!document.querySelector('.viewer-canvas .katex'),
-        // The equation sits inside its plate, opens at the start of its lines, and is either
-        // shown whole or at no less than its size in the text.
-        whole: (() => {
-          const canvas = document.querySelector('.viewer-canvas').getBoundingClientRect();
-          const tex = document.querySelector('.viewer-canvas .katex').getBoundingClientRect();
-          const stage = document.querySelector('.viewer-stage').getBoundingClientRect();
-          const inside = tex.left >= canvas.left - 1 && tex.right <= canvas.right + 1;
-          const fits = canvas.left >= stage.left - 1 && canvas.right <= stage.right + 1;
-          const textSize = parseFloat(getComputedStyle(document.querySelector('.math-inspect').previousElementSibling.querySelector('.katex')).fontSize);
-          const readable = parseFloat(getComputedStyle(document.querySelector('.viewer-canvas .katex')).fontSize) >= textSize * 0.95;
-          return inside && canvas.left >= stage.left - 1 && (fits || readable);
-        })(),
-      }));
-      await page.keyboard.press('+');
-      const grown = await page.evaluate(() => parseFloat(document.querySelector('.viewer-canvas').style.fontSize));
-      await page.keyboard.press('Escape');
-      await frames(page);
-      const back = await page.evaluate(() => !document.querySelector('.viewer').open && document.activeElement.classList.contains('math-inspect'));
-      if (!before.open || before.kind !== 'math' || !before.katex || !before.whole || !(grown > before.size) || !back) {
-        fail(`equation inspector: ${JSON.stringify({ ...before, grown, back })}`);
-      }
-    }
-
-    // Landscape phones and tablets.
-    for (const [width, height] of [[667, 375], [844, 390], [1024, 768], [1366, 1024]]) {
-      await page.setViewportSize({ width, height });
-      const m = await layoutMetrics(page, 'dark', 100);
-      if (m.pageOverflow > 0 || m.barOverflow > 0 || m.barButtonsOffscreen) fail(`${width}x${height}: overflow (page ${m.pageOverflow}, toolbar ${m.barOverflow})`);
-    }
-    await page.setViewportSize({ width: 1280, height: 860 });
-
-    (await readerChecks(page, dom)).forEach(fail);
-
-    // Copy puts the exact code text on the clipboard.
-    if (dom.code.length && engine === 'chromium') {
-      const check = clipboardQueue.then(async () => {
-        await page.click('.code .copy');
-        await page.waitForFunction(() => document.querySelector('.code .copy').textContent === 'Copied', null, { timeout: 2000 });
-        const copied = await page.evaluate(async () =>
-          (await navigator.clipboard.readText()) === document.querySelector('.code pre code').textContent);
-        if (!copied) fail('copy button did not copy the code');
-      });
-      clipboardQueue = check.catch(() => {});
-      await check;
-    }
+    if (!collection) await exerciseReader(page, engine, dom, fail);
 
     if (errors.length) fail(`console errors: ${errors.slice(0, 3).join(' | ')}`);
     if (requests.length) fail(`network requests: ${requests.slice(0, 3).join(', ')}`);
-    return { failures, stats, captures, bytes: Buffer.byteLength(html), code: dom.code.length, math: tex.length, figures: dom.figures + dom.diagrams };
+    return { failures, stats, captures, links: dom.links, ids: new Set(dom.ids), bytes: Buffer.byteLength(html), code: dom.code.length, math: tex.length, figures: dom.figures + dom.diagrams };
   } finally {
     await context.close();
+  }
+}
+
+// The full matrix exercises reader controls and zoom for release candidates. The
+// collection profile still checks every document in both themes at both widths.
+const widths = config => config.profile === 'collection' ? [390, 1440] : WIDTHS;
+const scales = config => config.profile === 'collection' ? [100] : SCALES;
+
+async function exerciseReader(page, engine, dom, fail) {
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--scale', '1');
+    document.documentElement.setAttribute('data-theme', 'light');
+  });
+  await page.setViewportSize({ width: 1280, height: 860 });
+
+  // Default browser font sizing changes rem-based chrome independently of the reading control.
+  await page.setViewportSize({ width: 320, height: 568 });
+  const fontPreference = await page.addStyleTag({ content: 'html{font-size:200%}' });
+  const enlarged = await layoutMetrics(page, 'light', 150);
+  if (enlarged.pageOverflow > 0 || enlarged.barOverflow > 0 || enlarged.barButtonsOffscreen) {
+    fail(`320px with 200% default font: overflow (page ${enlarged.pageOverflow}, toolbar ${enlarged.barOverflow}, offscreen buttons ${enlarged.barButtonsOffscreen})`);
+  }
+  await fontPreference.evaluate((style) => style.remove());
+  await page.evaluate(() => document.documentElement.style.setProperty('--scale', '1'));
+  await page.setViewportSize({ width: 1280, height: 860 });
+
+  // Every text color readable on what is painted behind it, and no ligatures in code (== must
+  // not become one glyph).
+  for (const theme of ['light', 'dark']) {
+    const text = await contrastCheck(page, theme);
+    if (text.ligatures) fail(`${theme}: ${text.ligatures} code element(s) render with ligatures`);
+    if (text.worst < 4.5) fail(`${theme}: text contrast ${text.worst.toFixed(2)} (${text.sample}) below 4.5`);
+  }
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+
+  // WCAG 1.4.12: user text-spacing overrides must not clip or break anything.
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const spaced = await textSpacingCheck(page);
+    if (spaced.pageOverflow > 0 || spaced.barOverflow > 0) fail(`${width}px text spacing: overflow (page ${spaced.pageOverflow}px, toolbar ${spaced.barOverflow}px)`);
+    if (spaced.clipped.length) fail(`${width}px text spacing: clipped text ${JSON.stringify(spaced.clipped.slice(0, 2))}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 860 });
+
+  // Theme and text size, set from the reading settings, persist across a reload and apply
+  // before first paint.
+  const sheetSize = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.sheet')).fontSize));
+  const base = await sheetSize();
+  await page.click('[data-settings-open]');
+  const settingsBox = await page.evaluate(() => {
+    const r = document.getElementById('reading-settings').getBoundingClientRect();
+    return document.getElementById('reading-settings').matches(':popover-open') && r.left >= 0 && r.right <= innerWidth + 0.5;
+  });
+  if (!settingsBox) fail('reading settings did not open inside the viewport');
+  await page.click('[data-theme-choice][value="light"]', { force: true });
+  await page.click('[data-scale="up"]');
+  await page.click('[data-scale="up"]');
+  const scaled = await page.evaluate(() => ({
+    theme: document.documentElement.getAttribute('data-theme'),
+    readout: document.querySelector('[data-scale-readout]').textContent,
+    bar: parseFloat(getComputedStyle(document.querySelector('.bar-id')).fontSize),
+  }));
+  const grown = (await sheetSize()) / base;
+  if (scaled.theme !== 'light' || scaled.readout !== '120%' || Math.abs(grown - 1.2) > 0.01 || scaled.bar !== 14) {
+    fail(`reading settings: ${JSON.stringify({ base, grown, ...scaled })}`);
+  }
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await page.evaluate(() => document.fonts.ready);
+  const kept = await page.evaluate(() => ({
+    theme: document.documentElement.getAttribute('data-theme'),
+    pref: document.documentElement.getAttribute('data-theme-pref'),
+    readout: document.querySelector('[data-scale-readout]').textContent,
+    checked: document.querySelector('[data-theme-choice]:checked')?.value,
+  }));
+  if (kept.theme !== 'light' || kept.pref !== 'light' || kept.readout !== '120%' || kept.checked !== 'light') fail(`settings not kept after reload: ${JSON.stringify(kept)}`);
+  await page.click('[data-settings-open]');
+  await page.click('[data-scale="reset"]');
+  await page.click('[data-theme-choice][value="auto"]', { force: true });
+  await page.keyboard.press('Escape');
+  const auto = await page.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), pref: document.documentElement.getAttribute('data-theme-pref') }));
+  if (auto.pref !== 'auto' || auto.theme !== 'light') fail(`auto theme does not follow the light system setting: ${JSON.stringify(auto)}`);
+  await page.click('[data-settings-open]');
+  await page.click('[data-theme-choice][value="dark"]', { force: true });
+  await page.keyboard.press('Escape');
+  if (await page.evaluate(() => document.documentElement.dataset.theme) !== 'dark') fail('the dark theme could not be chosen again');
+
+  // Figure viewer: opens from the keyboard, zooms, pans, fits, closes and returns focus.
+  if (await page.locator('.figure').count()) {
+    const problems = await viewerCheck(page);
+    problems.forEach((p) => fail(`figure viewer: ${p}`));
+  }
+
+  // Equations that still pan open in the viewer, zoom as text, and return focus on close.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await frames(page);
+  if (await page.locator('.math-inspect:not([hidden])').count()) {
+    const button = page.locator('.math-inspect:not([hidden])').first();
+    await button.scrollIntoViewIfNeeded();
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await frames(page);
+    const before = await page.evaluate(() => ({
+      open: document.querySelector('.viewer').open,
+      kind: document.querySelector('.viewer-canvas').getAttribute('data-kind'),
+      size: parseFloat(document.querySelector('.viewer-canvas').style.fontSize),
+      katex: !!document.querySelector('.viewer-canvas .katex'),
+      // The equation sits inside its plate, opens at the start of its lines, and is either
+      // shown whole or at no less than its size in the text.
+      whole: (() => {
+        const canvas = document.querySelector('.viewer-canvas').getBoundingClientRect();
+        const tex = document.querySelector('.viewer-canvas .katex').getBoundingClientRect();
+        const stage = document.querySelector('.viewer-stage').getBoundingClientRect();
+        const inside = tex.left >= canvas.left - 1 && tex.right <= canvas.right + 1;
+        const fits = canvas.left >= stage.left - 1 && canvas.right <= stage.right + 1;
+        const textSize = parseFloat(getComputedStyle(document.querySelector('.math-inspect').previousElementSibling.querySelector('.katex')).fontSize);
+        const readable = parseFloat(getComputedStyle(document.querySelector('.viewer-canvas .katex')).fontSize) >= textSize * 0.95;
+        return inside && canvas.left >= stage.left - 1 && (fits || readable);
+      })(),
+    }));
+    await page.keyboard.press('+');
+    const grown = await page.evaluate(() => parseFloat(document.querySelector('.viewer-canvas').style.fontSize));
+    await page.keyboard.press('Escape');
+    await frames(page);
+    const back = await page.evaluate(() => !document.querySelector('.viewer').open && document.activeElement.classList.contains('math-inspect'));
+    if (!before.open || before.kind !== 'math' || !before.katex || !before.whole || !(grown > before.size) || !back) {
+      fail(`equation inspector: ${JSON.stringify({ ...before, grown, back })}`);
+    }
+  }
+
+  // Landscape phones and tablets.
+  for (const [width, height] of [[667, 375], [844, 390], [1024, 768], [1366, 1024]]) {
+    await page.setViewportSize({ width, height });
+    const m = await layoutMetrics(page, 'dark', 100);
+    if (m.pageOverflow > 0 || m.barOverflow > 0 || m.barButtonsOffscreen) fail(`${width}x${height}: overflow (page ${m.pageOverflow}, toolbar ${m.barOverflow})`);
+  }
+  await page.setViewportSize({ width: 1280, height: 860 });
+
+  (await readerChecks(page, dom)).forEach(fail);
+
+  // Copy puts the exact code text on the clipboard.
+  if (dom.code.length && engine === 'chromium') {
+    const check = clipboardQueue.then(async () => {
+      await page.click('.code .copy');
+      await page.waitForFunction(() => document.querySelector('.code .copy').textContent === 'Copied', null, { timeout: 2000 });
+      const copied = await page.evaluate(async () =>
+        (await navigator.clipboard.readText()) === document.querySelector('.code pre code').textContent);
+      if (!copied) fail('copy button did not copy the code');
+    });
+    clipboardQueue = check.catch(() => {});
+    await check;
   }
 }
 
@@ -325,7 +335,8 @@ async function verifyLocked(config, opts) {
   const totals = { code: 0, math: 0, figures: 0, bytes: 0 };
   const panning = {};
   const smallestLabel = {};
-  let failed = 0;
+  const navigation = new Map();
+  const failed = new Set();
   let next = 0;
   let version = '';
   console.log(`Stage: ${config.stage} (digest ${manifest.digest.slice(0, 16)})`);
@@ -349,10 +360,11 @@ async function verifyLocked(config, opts) {
           if (!browser.isConnected()) browser = await ENGINES[engine].launch();
         }
         for (const [file, bytes] of r.captures ?? []) fs.writeFileSync(file, bytes, { flag: 'wx' });
+        if (r.ids) navigation.set(doc.outRel, { ids: r.ids, links: r.links });
         for (const [k, v] of Object.entries(r.stats?.mathOverflow || {})) panning[k] = (panning[k] || 0) + v;
         for (const [k, v] of Object.entries(r.stats?.minLabel || {})) smallestLabel[k] = Math.min(smallestLabel[k] ?? Infinity, v);
         if (r.failures.length) {
-          failed++;
+          failed.add(doc.outRel);
           console.log(`FAIL ${doc.outRel}\n${r.failures.map((f) => `     - ${f}`).join('\n')}`);
         } else {
           for (const k of Object.keys(totals)) totals[k] += r[k];
@@ -365,15 +377,33 @@ async function verifyLocked(config, opts) {
   }));
   const stopped = workers.find(worker => worker.status === 'rejected');
   if (stopped) throw stopped.reason;
-  console.log(`\n${docs.length - failed}/${docs.length} documents passed in ${engine}` +
+  for (const [file, { links }] of navigation) {
+    const invalid = links.filter(link => {
+      if (/^(?:[a-z][\w+.-]*:|\/)/i.test(link)) return false;
+      const [relative, hash] = link.split('#', 2);
+      const name = relative.split('?')[0];
+      const target = name ? path.join(path.dirname(file), decodeURIComponent(name)) : file;
+      if (/\.(?:md|markdown)$/i.test(target)) return true;
+      if (!/\.html$/i.test(target)) return false;
+      const entry = navigation.get(target);
+      return entry ? hash && !entry.ids.has(decodeURIComponent(hash)) : full;
+    });
+    if (invalid.length) {
+      console.error('Broken references in ' + file + ': ' + invalid.slice(0, 4).join(', ') + ' (' + invalid.length + ')');
+      failed.add(file);
+    }
+  }
+  console.log(`\n${docs.length - failed.size}/${docs.length} documents passed in ${engine}` +
     ` (code blocks ${totals.code}, math ${totals.math}, figures ${totals.figures}, ${(totals.bytes / 1048576).toFixed(1)} MB)`);
+  const screenWidths = widths(config);
+  const sizes = scales(config);
   const row = (label, data, fmt) =>
-    `${label.padEnd(26)}${WIDTHS.map((w) => SCALES.map((sc) => fmt(data[`${w}@${sc}`])).join('/').padStart(12)).join('')}`;
-  console.log(`\n${`width (${SCALES.join('/')}%)`.padEnd(26)}${WIDTHS.map((w) => `${w}px`.padStart(12)).join('')}`);
+    `${label.padEnd(26)}${screenWidths.map((w) => sizes.map((sc) => fmt(data[`${w}@${sc}`])).join('/').padStart(12)).join('')}`;
+  console.log(`\n${`width (${sizes.join('/')}%)`.padEnd(26)}${screenWidths.map((w) => `${w}px`.padStart(12)).join('')}`);
   console.log(row('equations that pan', panning, (v) => String(v ?? 0)));
   console.log(row('smallest figure label px', smallestLabel, (v) => (v === undefined ? '-' : v.toFixed(0))));
 
-  if (failed) return false;
+  if (failed.size) return false;
   if (full && manifest.complete) {
     // The stage may not change while it is being checked.
     const current = readManifest(config);

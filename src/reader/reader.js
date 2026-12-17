@@ -110,6 +110,10 @@
     $all('[data-theme-choice]').forEach(function (input) {
       input.checked = input.value === pref;
     });
+    var switcher = $('[data-switch-theme]');
+    var label = 'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' theme';
+    switcher.title = label;
+    switcher.setAttribute('aria-label', label);
     var meta = $('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', meta.getAttribute('data-' + theme));
     if (persist) {
@@ -478,7 +482,7 @@
   }
 
   function showActiveLink() {
-    if (!activeLink || toc.hasAttribute('popover') || toc.contains(document.activeElement)) return;
+    if (!activeLink || toc.hasAttribute('data-filtering') || toc.hasAttribute('popover') || toc.contains(document.activeElement)) return;
     var offset = activeLink.getBoundingClientRect().top - toc.getBoundingClientRect().top;
     if (offset < 50 || offset + activeLink.offsetHeight > toc.clientHeight) {
       toc.scrollTop += offset - toc.clientHeight / 2;
@@ -526,6 +530,43 @@
   });
 
   if (toc) {
+    var find = $('[data-find]', toc);
+    var sections = $all('.toc-list > li', toc);
+    function filterSections() {
+      var query = find.value.trim().toLowerCase();
+      toc.toggleAttribute('data-filtering', Boolean(query));
+      var count = 0;
+      sections.forEach(function (row) {
+        var parentMatches = $('a', row).textContent.toLowerCase().includes(query);
+        var found = parentMatches;
+        $all('.toc-branch li', row).forEach(function (child) {
+          child.hidden = !parentMatches && !child.textContent.toLowerCase().includes(query);
+          if (!child.hidden) found = true;
+        });
+        row.hidden = !found;
+        if (found) count++;
+      });
+      $('.toc-empty', toc).hidden = count > 0;
+      toc.scrollTop = 0;
+    }
+    find.addEventListener('input', filterSections);
+    find.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && find.value) {
+        event.preventDefault();
+        find.value = '';
+        filterSections();
+      } else if (event.key === 'Enter' && find.value.trim()) {
+        var match = $all('a', toc).find(function (a) {
+          return !a.closest('[hidden]') && a.textContent.toLowerCase().includes(find.value.trim().toLowerCase());
+        });
+        if (match) {
+          find.value = '';
+          filterSections();
+          match.click();
+        }
+      }
+    });
+
     // One list serves both layouts: docked beside the sheet on wide screens, where the reader can
     // put it away, and a popover on the others.
     var wide = matchMedia('(min-width: 85rem)');
@@ -677,6 +718,8 @@
       viewer.openFigure(button.closest('.figure'), button);
     } else if (button.hasAttribute('data-inspect-math') && viewer.openMath) {
       viewer.openMath(button.previousElementSibling, button);
+    } else if (button.hasAttribute('data-switch-theme')) {
+      smoothly(function () { applyTheme(root.dataset.theme === 'light' ? 'dark' : 'light', true); });
     } else if (button.hasAttribute('data-scale')) {
       var next = stepScale(button.getAttribute('data-scale'));
       keepPlace(function () { showScale(next); });

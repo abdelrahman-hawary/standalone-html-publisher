@@ -4,7 +4,11 @@ import { createHighlighter } from 'shiki';
 import { escapeHtml } from './html.mjs';
 import { icon } from './icons.mjs';
 
-const LANGUAGE_LABELS = { java: 'Java', sql: 'SQL', json: 'JSON' };
+const LANGUAGE_LABELS = {
+  java: 'Java', sql: 'SQL', json: 'JSON', javascript: 'JavaScript', typescript: 'TypeScript',
+  python: 'Python', html: 'HTML', css: 'CSS', bash: 'Bash', cpp: 'C++', c: 'C', yaml: 'YAML',
+};
+const aliases = new Map(Object.entries({ js: 'javascript', ts: 'typescript', py: 'python', sh: 'bash', shell: 'bash', 'c++': 'cpp', yml: 'yaml' }));
 const role = (name, ...scope) => ({ scope, settings: { foreground: `var(--syntax-${name})` } });
 const THEME = {
   name: 'reader',
@@ -56,12 +60,15 @@ function restoreBrackets(token, code) {
 
 /** Returns listing(code, lang) → HTML for one fenced block. */
 export async function createCodeRenderer() {
-  const highlighter = await createHighlighter({ themes: [THEME], langs: Object.keys(LANGUAGE_LABELS) });
+  const highlighter = await createHighlighter({ themes: [THEME], langs: [] });
   const copyIcon = icon('copy', 15);
-  return function listing(code, lang) {
+  return async function listing(code, lang) {
+    lang = aliases.get(lang) ?? lang;
+    const highlight = Object.hasOwn(LANGUAGE_LABELS, lang);
+    if (highlight && !highlighter.getLoadedLanguages().includes(lang)) await highlighter.loadLanguage(lang);
     const lines = code.split('\n');
     const tokenized = templateMask(code, lang);
-    const body = Object.hasOwn(LANGUAGE_LABELS, lang)
+    const body = highlight
       ? highlighter.codeToHtml(tokenized, {
           lang,
           theme: THEME.name,
@@ -80,10 +87,10 @@ export async function createCodeRenderer() {
           const indent = indentStyle(line);
           return `<span class="line"${indent ? ` style="${indent}"` : ''}>${escapeHtml(line)}</span>`;
         }).join('\n')}</code></pre>`;
-    const label = ['text', 'txt', ''].includes(lang) ? '' : LANGUAGE_LABELS[lang] || lang.toUpperCase();
+    const label = ['text', 'txt', ''].includes(lang) ? '' : highlight ? LANGUAGE_LABELS[lang] : lang.toUpperCase();
     const language = label ? `<span class="code-lang">${escapeHtml(label)}</span>` : '';
     // The widest line lets the panel take the width the listing needs, no more.
-    const columns = Math.max(20, ...lines.map(columnsOf));
+    const columns = lines.reduce((max, line) => Math.max(max, columnsOf(line)), 20);
     return [
       `<div class="code" data-lang="${escapeHtml(lang || 'text')}" style="--code-ch:${columns}" translate="no">`,
       `<div class="code-bar${label ? '' : ' bare'}">${language}`,

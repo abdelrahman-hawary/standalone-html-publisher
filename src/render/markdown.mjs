@@ -1,11 +1,12 @@
 // Markdown → HTML body: markdown-it with KaTeX math, Shiki highlighting, embedded figures,
 // and light semantic markup for multiple-choice options and answer/solution blocks.
 import path from 'node:path';
-import MarkdownIt from 'markdown-it';
+import fs from 'node:fs';
+import { markdownParser, plainText, fenceLanguage } from './parser.mjs';
+import { chapterKey, documentLink, outline } from './navigation.mjs';
 import { renderImage, svgFigure } from './figures.mjs';
 import { escapeHtml, hasArabic, textDirection } from './html.mjs';
 import { icon } from './icons.mjs';
-import { installMath } from './math.mjs';
 import { createCodeRenderer } from './code.mjs';
 import { mix } from './color.mjs';
 
@@ -16,8 +17,6 @@ const LETTER_ANSWER = /^[A-H]\.$/;
 const QUANTITY = /(?<![\p{L}\p{N}_.,])\d(?:[\d.,]*\d)? (?:[kMGmµμnp]?(?:V|A|Ω|W|Hz|F|H|J|C|s)|°C|K|kg|g|cm|mm|km|m|dB|[kKMGT]B|bits?|bytes?|h|min|EGP)(?![\p{L}\p{N}_])/gu;
 
 const ARABIC_RUN = /\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*(?:[ \u00a0]+\p{Script=Arabic}[\p{Script=Arabic}\p{M}]*)*/gu;
-
-const plainText = (inline) => (inline?.children || []).map((c) => c.type === 'softbreak' ? ' ' : c.content || '').join('');
 
 // "Q01 — …" headings and bold question stems ("**Q01. …**", "**1. …**") get a styled number.
 const QUESTION_RE = /^(Q\d{1,3})(?=[\s.:—–-])/;
@@ -75,14 +74,6 @@ function markQuestionNumber(state, inline, pattern, cls = 'qnum') {
   return true;
 }
 
-// Latin headings give ASCII anchors; a heading in another script keeps its own letters.
-function slugify(text) {
-  const slug = (form, separators) => text.normalize(form).replace(/\p{M}+/gu, '').toLowerCase()
-    .replace(separators, '-').replace(/^-+|-+$/g, '').slice(0, 64);
-  const latin = slug('NFKD', /[^a-z0-9]+/g);
-  return (/[a-z]/.test(latin) && latin) || slug('NFC', /[^\p{L}\p{N}]+/gu) || 'section';
-}
-
 // The words that decide a block's direction: not its code, math, question number or choice key.
 const directionText = (inline) => (inline.children ?? [])
   .filter((c) => c.type === 'text').map((c) => c.content).join(' ')
@@ -128,33 +119,9 @@ function markDirection(tokens, { language, direction }) {
 // tokens, and mark multiple-choice lists and answer/solution paragraphs.
 function enrich(state) {
   const tokens = state.tokens;
-  if (tokens[0]?.type === 'heading_open' && tokens[0].tag === 'h1' && tokens[2]?.type === 'heading_close') {
-    state.env.heading = plainText(tokens[1]).trim();
-    tokens.splice(0, 3);
-  }
-  if (tokens.some((t) => t.type === 'heading_open' && t.tag === 'h1')) {
-    throw new Error(`More than one H1 in ${state.env.srcPath}`);
-  }
-
-  const slugs = new Set([
-    'top', 'content', 'contents', 'contents-title', 'reading-settings',
-    'settings-title', 'size-label', 'viewer-title', 'publisher-notices',
-  ]);
+  outline(tokens, state.env);
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
-
-    if (t.type === 'heading_open' && (t.tag === 'h2' || t.tag === 'h3')) {
-      const label = plainText(tokens[i + 1]);
-      const slug = slugify(label);
-      const base = /^(fig|mmd)-\d+(?:-|$)/.test(slug) ? `section-${slug}` : slug;
-      let id = base;
-      for (let n = 2; slugs.has(id); n++) id = `${base}-${n}`;
-      slugs.add(id);
-      t.attrSet('id', id);
-      if (t.tag === 'h2' && tokens[i + 1].children.some((child) => child.type === 'math_inline')) {
-        t.attrSet('data-section-title', label);
-      }
-    }
     if (t.type === 'heading_open' && (t.tag === 'h3' || t.tag === 'h4')) markQuestionNumber(state, tokens[i + 1], QUESTION_RE);
     if (t.type === 'heading_open' && t.tag === 'h2') markQuestionNumber(state, tokens[i + 1], SECTION_RE, 'hnum');
 
@@ -162,6 +129,7 @@ function enrich(state) {
       const kids = tokens[i + 1].children.filter((c) => c.type !== 'softbreak' && !(c.type === 'text' && !c.content.trim()));
       if (kids.length === 1 && kids[0].type === 'image') {
         const fig = new state.Token('figure', '', 0);
+        fig.level = t.level;
         fig.meta = { src: kids[0].attrGet('src') || '', alt: plainText(kids[0]) || kids[0].content || '' };
         tokens.splice(i, 3, fig);
         continue;
@@ -355,10 +323,10 @@ function markChoices(state, open) {
   });
 }
 
-export async function createRenderer({ figures, mathBreaks = { display: [], inline: [] }, language = 'en', direction = 'ltr' }) {
+export async function createRenderer({ figures, outputs: destinations, mathBreaks = { display: [], inline: [] }, language = 'en', direction = 'ltr' }) {
   const listing = await createCodeRenderer();
-  const md = new MarkdownIt({ html: false, linkify: false, typographer: false, breaks: false });
-  installMath(md, mathBreaks);
+  const md = markdownParser(mathBreaks);
+  const outlines = new Map();
   md.core.ruler.after('inline', 'enrich', enrich);
   md.renderer.rules.text = (tokens, index, _options, env) => {
     const html = escapeHtml(tokens[index].content).replace(QUANTITY, (quantity) => `<span class="qty">${quantity}</span>`);
@@ -366,17 +334,13 @@ export async function createRenderer({ figures, mathBreaks = { display: [], inli
   };
 
   md.renderer.rules.code_inline = (tokens, idx) => `<code translate="no">${escapeHtml(tokens[idx].content)}</code>`;
-  md.renderer.rules.figure = (tokens, idx, _o, env) => `${env.figureHtml.get(idx)}\n`;
+  md.renderer.rules.figure = (tokens, idx, _o, env) => `${env.blocks.get(idx)}\n`;
   md.renderer.rules.table_open = (tokens, idx, _o, _env, self) => `<div class="table-scroll"><table${self.renderAttrs(tokens[idx])}>\n`;
   md.renderer.rules.table_close = () => '</table></div>\n';
-  md.renderer.rules.fence = (tokens, idx, _o, env) => {
-    const lang = tokens[idx].info.trim().toLowerCase();
-    if (lang === 'mermaid') return `${env.figureHtml.get(idx)}\n`;
-    return listing(tokens[idx].content.replace(/\n$/, ''), lang);
-  };
+  md.renderer.rules.code_block = md.renderer.rules.fence = (tokens, idx, _o, env) => env.blocks.get(idx);
 
   /** Render one Markdown document. The collection accent tints Mermaid diagrams. */
-  return async function render({ markdown, srcPath, sourceRoot, accent }) {
+  return async function render({ markdown, srcPath, sourceRoot, accent, outputs = destinations }) {
     const mdDir = path.dirname(srcPath);
     const env = {
       srcPath,
@@ -385,25 +349,51 @@ export async function createRenderer({ figures, mathBreaks = { display: [], inli
       direction,
       hasMath: false,
       hasAnswers: false,
-      figureHtml: new Map(),
+      blocks: new Map(),
     };
     const tokens = md.parse(markdown, env);
+    const titleHtml = env.title ? md.renderer.renderInline(env.title, md.options, env) : '';
+    outlines.set(srcPath, env.anchors);
+    function getAnchors(file) {
+      if (!outlines.has(file) && destinations?.has(file)) {
+        const context = { srcPath: file, language, direction };
+        md.parse(fs.readFileSync(file, 'utf8'), context);
+        outlines.set(file, context.anchors);
+      }
+      return outlines.get(file);
+    }
+    let wordCount = 0;
     // Figures need a browser (Mermaid rendering, drawing measurement), so they are prepared first.
     let images = 0;
     let diagrams = 0;
     let number = 0;
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
+      // Count visible prose and listings, never URLs, markup or encoded image bytes.
+      const text = t.type === 'inline' ? plainText(t) : ['fence', 'code_block'].includes(t.type) ? t.content : '';
+      wordCount += text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
+      for (const child of t.children ?? []) {
+        if (child.type === 'link_open') {
+          child.attrSet('href', documentLink(child, srcPath, outputs, getAnchors));
+        } else if (child.type === 'image') {
+          const src = child.attrGet('src');
+          const alt = plainText(child);
+          child.type = 'html_inline';
+          child.content = await renderImage({ mdDir, sourceRoot, src, alt, index: ++images, renderer: figures, inline: true });
+        }
+      }
       if (t.type === 'figure') {
         images += 1;
         number += 1;
         const { src, alt } = t.meta;
-        env.figureHtml.set(i, await renderImage({ mdDir, sourceRoot, src, alt, index: images, number, renderer: figures }));
-      } else if (t.type === 'fence' && t.info.trim().toLowerCase() === 'mermaid') {
+        env.blocks.set(i, await renderImage({ mdDir, sourceRoot, src, alt, index: images, number, renderer: figures }));
+      } else if (t.type === 'fence' && fenceLanguage(t) === 'mermaid') {
         diagrams += 1;
         number += 1;
         const colors = { fill: mix('#FFFFFF', accent, 0.08), line: accent };
-        env.figureHtml.set(i, svgFigure(await figures.mermaid(t.content, `mmd-${diagrams}`, colors), { kind: 'diagram', number }));
+        env.blocks.set(i, svgFigure(await figures.mermaid(t.content, `mmd-${diagrams}`, colors), { kind: 'diagram', number }));
+      } else if (t.type === 'fence' || t.type === 'code_block') {
+        env.blocks.set(i, await listing(t.content.replace(/\n$/, ''), fenceLanguage(t)));
       }
     }
     const html = md.renderer.render(tokens, md.options, env);
@@ -416,7 +406,7 @@ export async function createRenderer({ figures, mathBreaks = { display: [], inli
     if (!env.heading) throw new Error(`Missing H1 in ${srcPath}`);
 
     // What the widest content needs, so the reading surface can size itself to the document.
-    const figureEms = [...env.figureHtml.values()].map((f) => Number(f.match(/--fig-w:([\d.]+)em/)?.[1] || 0));
+    const figureEms = [...env.blocks.values()].map((f) => Number(f.match(/--fig-w:([\d.]+)em/)?.[1] || 0));
     const tableEms = [...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(([, row]) => {
       const cells = [...row.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map(([, cell]) => cell.replace(/<span class="katex-mathml">[\s\S]*?<\/span>/g, '').replace(/<[^>]+>/g, '').trim());
       return cells.reduce((sum, cell) => sum + Math.min(cell.length, 34) * 0.5 + 1.7, 0);
@@ -429,13 +419,14 @@ export async function createRenderer({ figures, mathBreaks = { display: [], inli
     // Sections with their subsections, for the contents.
     const contents = [];
     for (const [, tag, id, text] of html.matchAll(/<(h2|h3) id="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)) {
-      const entry = { id, html: text.replace(/<\/?a\b[^>]*>/g, ''), children: [] };
-      if (tag === 'h2') contents.push(entry);
-      else contents.at(-1)?.children.push(entry);
+      const entry = { id, html: text.replace(/<\/?a\b[^>]*>|<span id="[^"]+"><\/span>|<img\b[^>]*>/g, ''), children: [] };
+      if (tag === 'h2' || !contents.length) contents.push(entry);
+      else contents.at(-1).children.push(entry);
     }
     return {
-      heading: env.heading, html, contents, layout, hasMath: env.hasMath, hasAnswers: env.hasAnswers,
-      hasArabic: hasArabic(markdown), hasFigures: number > 0,
+      wordCount, chapter: outputs?.has(srcPath) ? chapterKey(outputs.get(srcPath)) : '',
+      heading: env.heading, titleHtml, html, contents, layout, hasMath: env.hasMath, hasAnswers: env.hasAnswers,
+      hasArabic: hasArabic(markdown), hasFigures: images + diagrams > 0,
     };
   };
 }

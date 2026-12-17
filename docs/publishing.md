@@ -37,15 +37,21 @@ published/
 | `pilot` | Source basenames, without `.md`, selected by `--pilot`. |
 | `mathBreaks` | `inline` and `display` arrays of literal `{ "from": "…", "to": "…" }` TeX substitutions for layout. The generated math annotation keeps the original expression. |
 | `stage` | Staging directory, relative to the configuration. Defaults to a directory per configuration under `$XDG_CACHE_HOME/standalone-html-publisher` or `~/.cache/standalone-html-publisher`. `--out DIR` and `PUBLISHER_STAGE` take precedence. |
+| `fallbackFonts` | Optional array of `{"file":"extra.ttf","license":"OFL.txt"}` entries. Supply regular files inside the configuration folder, with permission to subset and embed each font. The license text travels with the pages. |
+| `publish.profile` | `full` or `collection`. See [verification profiles](#verification-profiles). |
 | `publish.engines` | Browser engines whose verification publication requires: any of `chromium`, `firefox`, and `webkit`. Defaults to all three. |
 
 Pass `--config FILE` or set `PUBLISHER_CONFIG` to choose a config explicitly. Without either, the CLI checks the current directory for `publisher.json`, then `standalone-html-publisher/publisher.json` under `$XDG_CONFIG_HOME` or `~/.config`. Set `--library DIR` or `PUBLISHER_LIBRARY_ROOT` to override the configured root. Keep a private collection's configuration outside the repository; nothing in the publisher depends on a particular path.
 
 ## Author the Markdown
 
-Start each file with an H1. Use headings for sections, Markdown tables for structured data, and fenced code blocks for listings. Use `java`, `sql`, or `json` for syntax highlighting. The code copy control returns the listing as written.
+Use UTF-8 `.md` or `.markdown` files. The first top-level H1 becomes the title, even after an epigraph or cover. Further H1s become sections. Without an H1, the filename supplies the title. Put cover images on their own line outside the title. An optional structured heading pattern uses plain text.
 
-Reference a local SVG or PNG from its own paragraph using standard Markdown image syntax. Keep the asset inside the collection’s source tree and write alt text that identifies the figure. Use a `mermaid` fence for diagrams generated at build time.
+Markdown-it handles headings, tables, lists, quotes, inline formatting, links and code. Use `[^note]` and a separate `[^note]: Explanation` paragraph for a footnote. A four-space continuation extends the same paragraph. Task markers `- [ ]` and `- [x]` are read-only. Arbitrary HTML is escaped. The limited inline forms `<kbd>`, `<sub>`, `<sup>`, `<br>` and empty `<span id="page12"></span>` anchors are supported.
+
+Use `java`, `sql`, `json`, `javascript`, `typescript`, `python`, `html`, `css`, `bash`, `cpp`, `c` or `yaml` for syntax highlighting. The first word of the fence identifies the language. Unrecognized languages and indented blocks keep their text. Use a `mermaid` fence for diagrams.
+
+Put SVG, PNG, JPEG, WebP and GIF files inside the source tree. Write a Markdown image with descriptive alt text on its own line for a numbered, expandable figure or inline for a small illustration. Remote images are rejected. Use relative Markdown links between chapters. The publisher maps them to the final HTML paths. Keep those pages together for cross-file navigation. A single file still renders all its own content when moved. URLs and companion downloads remain links, never automatic downloads.
 
 To mark an answer, use a bold prefix such as `**Answer:** 200`, or place `**Solution**` on its own line before the worked material. Under a bold question such as `**3. What does the sender do?**`, a paragraph that starts with a bold choice letter, such as `**B.** Encodes the message`, is also an answer. Write choices as a list of `A. …`, `B. …` items and mark the correct item with a trailing `✓`. The keys may also be written `A)` or `(A)`, and may be bold. Lowercase brackets such as `(a)` number the parts of one question, so those lists stay ordinary lists. Choices sit side by side in equal columns that wrap as the width allows. Answers are visible initially. The reader offers **Hide answers** only in documents where it recognizes answers, solutions, or marked choices.
 
@@ -68,7 +74,7 @@ npm run library -- --config FILE      # include or update the optional offline e
 npm run publish -- --config FILE      # install the verified stage
 ```
 
-**Build** renders every source into the stage and records `publisher-manifest.json`: the SHA-256 of each staged file and one digest for the whole build. A separate fingerprint covers the configuration, root, Markdown, SVG and PNG inputs. Rebuild and verify if those inputs change or the manifest predates input fingerprints. Keep the stage separate from both source and published folders. A source that cannot be rendered stops the build with its path. A complete build removes obsolete staged pages only if their bytes still match the previous manifest for this configuration. If the stage contains an unrelated or edited extra page, the build stops before installing any output. Choose a fresh directory with `--out DIR` for each command. Building the same sources twice produces identical bytes.
+**Build** renders every source into the stage and records `publisher-manifest.json`: the SHA-256 of each staged file and one digest for the whole build. A separate fingerprint covers the generator version, configuration, root, Markdown, images and supplemental font assets. Rebuild and verify if those inputs change or the manifest predates input fingerprints. Keep the stage separate from both source and published folders. A source that cannot be rendered stops the build with its path. A complete build removes obsolete staged pages only if their bytes still match the previous manifest for this configuration. If the stage contains an unrelated or edited extra page, the build stops before installing any output. Choose a fresh directory with `--out DIR` for each command. Building the same sources twice produces identical bytes.
 
 **Verify** reads the manifest first and refuses a stage whose files changed after the build. It reconciles each document with its Markdown (text coverage, code listings, original TeX annotations, figure counts, marked answers) and fails on any runtime network request. It opens every document at 320, 360, 390, 430, 640, 768, 1024, 1280, 1440, 1920 and 2560 CSS pixels, in both themes, at 80%, 100% and 150% reader text size; in landscape phone and tablet viewports; at 200% browser text size; and with WCAG text spacing applied. It checks the contrast of all text on the page, page reflow, toolbar fit, equation and figure sizing, label legibility, keyboard access to contents and the section title a contents link brings up, hiding the docked contents, folding sections one by one and together, links into folded sections, folded sections in print, reading settings, answers, the figure and equation viewer, and focus return. The Chromium run also checks which embedded font drew each glyph and the exact clipboard output of the first listing on each page with code. Starting a full verification revokes the previous result for that engine. A successful run writes `publisher-verified-ENGINE.json` for that build's digest.
 
@@ -117,6 +123,12 @@ The library check exercises a full selection, course switching, search, a partia
 
 Distribute a document as a single `.html` file. It embeds its own styles, scripts, font subsets, diagrams, and figures, and makes no network requests. A content security policy in the page allows only its own two scripts and embedded data. Readers can open it from disk in a current browser; JavaScript is needed only for the reading controls; without it every section and answer is visible. Links that point to external sites still refer to those sites.
 
+## Verification profiles
+
+The default `full` profile checks 11 widths, three scales, both themes, embedded glyph coverage in Chromium, contrast, reflow, keyboard interactions and settings persistence. Use it for release fixtures and design changes.
+
+Set `publish.profile` to `collection` for bulk runs after testing the reader itself. Every document still opens in each required engine, in both themes at 390 and 1440 CSS pixels. The verifier checks CSP, network activity, console errors, prose words, code text, TeX annotations, images, duplicate IDs, chapter links and local fragments, as well as horizontal page overflow and keyboard access to wide blocks. It skips the full interaction, contrast and font-probe matrix. A new configuration requires a new build. Neither profile checks the availability of external websites or validates the author's factual claims.
+
 ## How the publisher is organized
 
 | Module | Responsibility |
@@ -125,8 +137,9 @@ Distribute a document as a single `.html` file. It embeds its own styles, script
 | `src/config.mjs` | Reads and validates the configuration; resolves the root, stage, and required engines. |
 | `src/collection.mjs` | Discovers sources, applies filename rules and headings, and lists the expected output. |
 | `src/build.mjs` | Renders the corpus into the stage and writes the manifest. |
-| `src/render/markdown.mjs` | Markdown-it setup and the structural rules for questions, choices, answers, solutions, and figures. |
-| `src/render/math.mjs`, `code.mjs`, `figures.mjs` | KaTeX with source TeX annotations; Shiki highlighting in the reader's own syntax colors; SVG, PNG, and Mermaid figures. |
+| `src/render/parser.mjs`, `navigation.mjs` | Markdown dialect, page anchors, heading IDs and output-aware document links. |
+| `src/render/markdown.mjs` | The structural rules for questions, choices, answers, solutions, and figures. |
+| `src/render/math.mjs`, `code.mjs`, `figures.mjs` | KaTeX with source TeX annotations; Shiki highlighting in the reader's own syntax colors; embedded vector and bitmap figures and Mermaid diagrams. |
 | `src/render/fonts.mjs` | Font subsets, the faces each document needs, and their notices. |
 | `src/render/theme.mjs`, `color.mjs` | The light and dark palettes by role, written in OKLCH and contrast-checked for each collection; the OKLCH conversion and contrast behind them, on culori. |
 | `src/render/icons.mjs` | Interface icons from the Lucide data package, inlined where they are used, and their notice in `licenses/`. |

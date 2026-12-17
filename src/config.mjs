@@ -114,9 +114,23 @@ export function loadConfig({ config, library, out } = {}) {
   if (!required.length || required.some((engine) => !ENGINES.includes(engine))) {
     throw new Error(`publish.engines must list one or more of: ${ENGINES.join(', ')}`);
   }
+  const profile = raw.publish?.profile ?? 'full';
+  if (!['full', 'collection'].includes(profile)) throw new Error('Unknown publish.profile');
+  const asset = (name, ext) => {
+    const dir = path.dirname(file);
+    const target = path.join(dir, relativeLocation(name, 'font asset'));
+    if (!name.endsWith(ext) || !fs.lstatSync(target).isFile() || !isWithin(fs.realpathSync(dir), fs.realpathSync(target))) {
+      throw new Error('Expected a local ' + ext + ' font asset inside the configuration directory');
+    }
+    return target;
+  };
+  const fallbackFonts = records(raw.fallbackFonts ?? [], 'fallbackFonts').map(font => ({
+    file: asset(font.file, '.ttf'), license: asset(font.license, '.txt'),
+  }));
   const stage = path.resolve(out || process.env.PUBLISHER_STAGE || (raw.stage ? path.resolve(path.dirname(file), raw.stage) : defaultStage(file)));
   return {
     file, root, source, destination, collections, language, direction, settingsKey, mathBreaks, stage,
+    profile, fallbackFonts,
     requiredEngines: [...new Set(required)],
     author: raw.author == null ? '' : text(raw.author, 'author'),
     attribution: raw.attribution == null ? '' : text(raw.attribution, 'attribution'),
