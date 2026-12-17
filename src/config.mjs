@@ -103,7 +103,9 @@ export function loadConfig({ config, library, out } = {}) {
     if (files && rules.some(rule => rule.folder !== null || rule.name !== null)) {
       throw new Error(`${code}: listed files keep their names; rules may only add labels`);
     }
-    return { code, title, directory, accent, rules, files, source: location('source', source), destination: location('destination', destination) };
+    const sourceLinks = entry.sourceLinks ?? false;
+    if (typeof sourceLinks !== 'boolean') throw new Error(`${code}: sourceLinks must be true or false`);
+    return { code, title, directory, accent, rules, files, sourceLinks, source: location('source', source), destination: location('destination', destination) };
   });
   if (!collections.length || new Set(collections.map(c => c.code.toLowerCase())).size !== collections.length) {
     throw new Error('Provide one or more collections with unique codes');
@@ -141,6 +143,8 @@ export function loadConfig({ config, library, out } = {}) {
   }
   const companions = raw.publish?.companions ?? 'relative';
   if (!['relative', 'collection'].includes(companions)) throw new Error('Unknown publish.companions');
+  const chapterLinks = raw.publish?.chapterLinks ?? 'library';
+  if (!['library', 'relative'].includes(chapterLinks)) throw new Error('Unknown publish.chapterLinks');
   const profile = raw.publish?.profile ?? 'full';
   if (!['full', 'collection'].includes(profile)) throw new Error('Unknown publish.profile');
   const asset = (name, ext) => {
@@ -157,7 +161,7 @@ export function loadConfig({ config, library, out } = {}) {
   const stage = path.resolve(out || process.env.PUBLISHER_STAGE || (raw.stage ? path.resolve(path.dirname(file), raw.stage) : defaultStage(file)));
   return {
     file, root, source, destination, collections, language, direction, settingsKey, mathBreaks, stage,
-    profile, companions, fallbackFonts,
+    profile, companions, chapterLinks, fallbackFonts,
     requiredEngines: [...new Set(required)],
     author: raw.author == null ? '' : text(raw.author, 'author'),
     attribution: raw.attribution == null ? '' : text(raw.attribution, 'attribution'),

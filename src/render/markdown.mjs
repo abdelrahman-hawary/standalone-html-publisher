@@ -122,12 +122,23 @@ function enrich(state) {
   outline(tokens, state.env);
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
+    if (t.type === 'thead_open') {
+      const end = tokens.findIndex((token, index) => index > i && token.type === 'thead_close');
+      // Imported books can use a Markdown table for aligned text or illustrations.
+      // An entirely empty header is syntax for these layouts and carries no content.
+      const header = tokens.slice(i + 1, end);
+      if (header.filter(token => token.type === 'inline').every(token => !token.content.trim())) {
+        tokens.splice(i, end - i + 1);
+        i--;
+        continue;
+      }
+    }
     if (t.type === 'heading_open' && (t.tag === 'h3' || t.tag === 'h4')) markQuestionNumber(state, tokens[i + 1], QUESTION_RE);
     if (t.type === 'heading_open' && t.tag === 'h2') markQuestionNumber(state, tokens[i + 1], SECTION_RE, 'hnum');
 
     if (t.type === 'paragraph_open' && tokens[i + 1]?.type === 'inline' && tokens[i + 2]?.type === 'paragraph_close') {
       const kids = tokens[i + 1].children.filter((c) => c.type !== 'softbreak' && !(c.type === 'text' && !c.content.trim()));
-      if (kids.length === 1 && kids[0].type === 'image') {
+      if (kids.length === 1 && kids[0].type === 'image' && plainText(kids[0]).trim()) {
         const fig = new state.Token('figure', '', 0);
         fig.level = t.level;
         fig.meta = { src: kids[0].attrGet('src') || '', alt: plainText(kids[0]) || kids[0].content || '' };
@@ -340,7 +351,7 @@ export async function createRenderer({ figures, outputs: destinations, mathBreak
   md.renderer.rules.code_block = md.renderer.rules.fence = (tokens, idx, _o, env) => env.blocks.get(idx);
 
   /** Render one Markdown document. The collection accent tints Mermaid diagrams. */
-  return async function render({ markdown, srcPath, sourceRoot, accent, outputs = destinations, companionRoot, root }) {
+  return async function render({ markdown, srcPath, sourceRoot, accent, outputs = destinations, companionRoot, root, chapterLinks, sourceLinks }) {
     const mdDir = path.dirname(srcPath);
     const env = {
       srcPath,
@@ -374,7 +385,7 @@ export async function createRenderer({ figures, outputs: destinations, mathBreak
       wordCount += text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
       for (const child of t.children ?? []) {
         if (child.type === 'link_open') {
-          resolveLink(child, { srcPath, outputs, getAnchors, sourceRoot, companionRoot, root });
+          resolveLink(child, { srcPath, outputs, getAnchors, sourceRoot, companionRoot, root, chapterLinks, sourceLinks });
         } else if (child.type === 'image') {
           const src = child.attrGet('src');
           const alt = plainText(child);

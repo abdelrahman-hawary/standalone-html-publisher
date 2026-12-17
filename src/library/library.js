@@ -273,7 +273,8 @@
           link.replaceWith(...link.childNodes);
           continue;
         }
-        const hash = new URL(link.dataset.destination, document.baseURI).hash || '#top';
+        const href = link.dataset.destination ?? link.getAttribute('href');
+        const hash = new URL(href, document.baseURI).hash || '#top';
         link.setAttribute('href', hash);
         link.addEventListener('click', event => {
           event.preventDefault();
@@ -286,6 +287,13 @@
           event.preventDefault();
           browse();
         };
+      }
+      for (const link of doc.querySelectorAll('a[data-companion]')) {
+        link.setAttribute('href', link.dataset.companion);
+      }
+      for (const link of doc.querySelectorAll('a[href]:not([href^="#"])')) {
+        link.target = '_blank';
+        link.rel = 'noopener';
       }
       // srcdoc inherits the catalog's base URL. Keep local jumps in the reader.
       // Its contents menu already handles its own links and prevents the default.

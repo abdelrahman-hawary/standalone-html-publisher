@@ -22,7 +22,12 @@ export async function readPage(page) {
     });
     return {
       ids: [...ids],
-      links: [...doc.querySelectorAll('a[href], a[data-destination]')].map(a => a.dataset.destination ?? a.getAttribute('href')),
+      links: [...document.querySelectorAll('.doc a[href], .doc a[data-destination], #contents a[href]')].map(a => ({
+        href: a.dataset.destination ?? a.getAttribute('href'),
+        source: a.hasAttribute('data-source-link'),
+        companion: a.dataset.companion,
+        catalog: a.hasAttribute('data-catalog'),
+      })),
       activeLibraryLinks: doc.querySelectorAll('a[href]:is([data-chapter], [data-catalog])').length,
       duplicateIds: duplicates,
       h1Count: document.querySelectorAll('h1').length,

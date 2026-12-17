@@ -71,6 +71,8 @@ async function buildLocked(config, options) {
           sourceRoot: doc.sourceRoot,
           companionRoot: config.companions === 'collection' ? doc.collection.directory || '.' : null,
           root: config.root,
+          chapterLinks: config.chapterLinks,
+          sourceLinks: doc.collection.sourceLinks,
           accent: doc.collection.accent.light,
         });
       } catch (error) {

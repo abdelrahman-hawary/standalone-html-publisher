@@ -10,6 +10,7 @@ import { withWorkspace } from '../workspace.mjs';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { checkCaptureDirectory, discoverDocuments, parseHeading, selectDocuments } from '../collection.mjs';
+import { ENTRY, isWithin } from '../config.mjs';
 import {
   readPage, systemFontUse, frames, layoutMetrics, contrastCheck, textSpacingCheck, viewerCheck, readerChecks,
 } from './browser.mjs';
@@ -68,7 +69,7 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
 
     // Content integrity against the source.
     const dom = await readPage(page);
-    if (dom.activeLibraryLinks) fail('Standalone reader contains active library links');
+    if (dom.activeLibraryLinks && config.chapterLinks !== 'relative') fail('Standalone reader contains active library-only links');
     if (dom.malformedMath) fail(`${dom.malformedMath} MathML elements have an invalid number of operands`);
     if (dom.h1Count !== 1) fail(`${dom.h1Count} h1 elements`);
     if (dom.duplicateIds.length) fail(`duplicate page IDs: ${dom.duplicateIds.slice(0, 3).join(', ')}`);
@@ -379,16 +380,19 @@ async function verifyLocked(config, opts) {
   const stopped = workers.find(worker => worker.status === 'rejected');
   if (stopped) throw stopped.reason;
   for (const [file, { links }] of navigation) {
-    const invalid = links.filter(link => {
-      if (/^(?:[a-z][\w+.-]*:|\/)/i.test(link)) return false;
-      const [relative, hash] = link.split('#', 2);
+    const invalid = links.filter(({ href, source, companion, catalog }) => {
+      if (/^(?:[a-z][\w+.-]*:|\/)/i.test(href)) return false;
+      const [relative, hash] = href.split('#', 2);
       const name = relative.split('?')[0];
       const target = name ? path.join(path.dirname(file), decodeURIComponent(name)) : file;
-      if (/\.(?:md|markdown)$/i.test(target)) return true;
-      if (!/\.html$/i.test(target)) return false;
+      if (catalog) return target !== ENTRY;
+      if (/\.(?:md|markdown)$/i.test(target) && !source) return true;
+      if (!/\.html$/i.test(target)) {
+        return Boolean(companion) && (!isWithin('.', target) || !fs.existsSync(path.join(config.root, target)));
+      }
       const entry = navigation.get(target);
       return entry ? hash && !entry.ids.has(decodeURIComponent(hash)) : full;
-    });
+    }).map(link => link.href);
     if (invalid.length) {
       console.error('Broken references in ' + file + ': ' + invalid.slice(0, 4).join(', ') + ' (' + invalid.length + ')');
       failed.add(file);

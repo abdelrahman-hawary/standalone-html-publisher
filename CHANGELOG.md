@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Support direct offline chapter navigation and separate links to Markdown sources in a catalog.
+- Resolve companion links from the library folder and keep them from replacing the reader.
+- Drop empty table headers from imported layouts and leave decorative images unnumbered.
+- Verify local contents links and companion paths before publication.
+
 ## 2026.12.9 · Build 10
 
 - Preserve chapter and catalog text in standalone readers. Activate links only inside a library with matching pages, including links to published HTML headings.

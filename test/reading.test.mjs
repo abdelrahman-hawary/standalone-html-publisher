@@ -87,6 +87,13 @@ test('inline and block bitmap images retain alt text and decode locally', async 
       const { html } = await render({ markdown: '# Photos\n\n' + photo + '\n\nInline ' + photo, srcPath: path.join(root, 'index.md'), sourceRoot: root });
       assert.equal(html.split('data:image/' + type + ';base64,').length, 3);
       assert.equal(html.split('alt="A &amp; B"').length, 3);
+      const decorative = await render({
+        markdown: '# Photos\n\n![](photo.' + type + ')\n\n' + photo,
+        srcPath: path.join(root, 'index.md'), sourceRoot: root,
+      });
+      assert.match(decorative.html, /alt=""/);
+      assert.equal((decorative.html.match(/<figure /g) ?? []).length, 1);
+      assert.match(decorative.html, /Fig\. 1</);
     }
   } finally {
     await figures.close();
@@ -122,4 +129,24 @@ test('published paths resolve fragments against the source and keep the catalog 
   assert.match(html, /<a data-catalog="">Browse<\/a>/);
   assert.match(html, /data-destination="pages\/two.html#more-details"/);
   assert.match(html, /href="other.html"/);
+});
+
+test('a directly readable collection can also link to its Markdown sources', async () => {
+  const outputs = new Map([['/docs/README.md', 'README.html'], ['/docs/book/Markdown/Contents.md', 'book/HTML/Contents.html']]);
+  const render = await createRenderer({ outputs });
+  const options = { root: '/docs', sourceRoot: '/docs', chapterLinks: 'relative' };
+  await render({ ...options, srcPath: '/docs/book/Markdown/Contents.md', markdown: '# Book\n\n## A + B' });
+  const { html } = await render({ ...options, srcPath: '/docs/README.md', sourceLinks: true, markdown:
+    '# Catalog\n\n[Reader](Library.html) [Chapter](book/HTML/Contents.html#a--b) [Source](book/Markdown/Contents.md) [Audio](book/Audio)' });
+  assert.match(html, /<a href="Library.html" data-catalog="">Reader<\/a>/);
+  assert.match(html, /href="book\/HTML\/Contents.html#a-b" data-chapter="/);
+  assert.match(html, /href="book\/Markdown\/Contents.md" data-source-link="" data-companion="book\/Markdown\/Contents.md"/);
+  assert.match(html, /href="book\/Audio" data-companion="book\/Audio"/);
+});
+
+test('layout tables omit entirely empty headers and retain populated ones', async () => {
+  const { html } = await page('# Tables\n\n| | |\n| - | - |\n| One | Two |\n\n| Name | Value |\n| - | - |\n| Three | Four |');
+  assert.equal((html.match(/<thead>/g) || []).length, 1);
+  assert.match(html, /<td>One<\/td>/);
+  assert.match(html, /<th>Name<\/th>/);
 });

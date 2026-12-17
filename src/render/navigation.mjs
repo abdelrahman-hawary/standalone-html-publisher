@@ -71,36 +71,55 @@ const publishedPages = (outputs) => {
   return published.get(outputs);
 };
 
-// A link may name the Markdown source or, from a page that sits beside the published
-// tree (a catalog), the published HTML itself. Both become the same chapter link.
-function documentLink(link, { srcPath, outputs, getAnchors, sourceRoot, companionRoot, root }) {
+const encodePath = name => name.split(path.sep).map(encodeURIComponent).join('/');
+const relativeHref = (from, to) => encodePath(path.relative(path.dirname(from), to)) || '.';
+
+function markCompanion(link, destination, suffix) {
+  if (isWithin('.', destination)) link.attrSet('data-companion', (encodePath(destination) || '.') + suffix);
+}
+
+// The library opens a document in a frame with a different base URL. Give companion
+// links a path from the collection root, keeping the standalone href relative.
+function companionHref(link, output, destination, suffix) {
+  markCompanion(link, destination, suffix);
+  return relativeHref(output, destination) + suffix;
+}
+
+function documentLink(link, { srcPath, outputs, getAnchors, sourceRoot, companionRoot, root, sourceLinks }) {
   const href = link.attrGet('href');
   if (/^(?:[a-z][\w+.-]*:|\/)/i.test(href)) return href;
-  const [, file, query, fragment] = href.match(/^([^?#]*)(\?[^#]*)?(#.*)?$/);
-  let target = file ? path.resolve(path.dirname(srcPath), decodeURIComponent(file)) : srcPath;
-  let result = '';
-  if (file) {
-    if (!outputs?.has(srcPath)) return href;
-    const page = root && /\.html$/i.test(target) ? path.relative(root, target) : null;
-    if (page === ENTRY && !query && !fragment) {
-      link.attrSet('data-catalog', '');
-      return null;
-    }
-    if (page) target = publishedPages(outputs).get(page) ?? target;
-    if (target === srcPath && !query) return documentLinkFragment(fragment || '#top', getAnchors(target));
-    let destination = outputs.get(target);
-    if (destination) {
-      link.attrSet('data-chapter', chapterKey(destination));
-    } else {
-      if (!companionRoot || /\.(?:md|markdown|html)$/i.test(target)) return href;
-      if (!isWithin(sourceRoot, target)) throw new Error('Companion link outside source folder: ' + href);
-      destination = path.join(companionRoot, path.relative(sourceRoot, target));
-    }
-    result = path.relative(path.dirname(outputs.get(srcPath)), destination)
-      .split(path.sep).map(encodeURIComponent).join('/') || '.';
+  const [, file, query = '', fragment = ''] = href.match(/^([^?#]*)(\?[^#]*)?(#.*)?$/);
+  if (!file) return query + documentLinkFragment(fragment, getAnchors(srcPath));
+  const output = outputs?.get(srcPath);
+  if (!output) return href;
+  const local = decodeURIComponent(file);
+  const target = path.resolve(path.dirname(srcPath), local);
+  const relative = root && path.relative(root, target);
+  const outputTarget = path.join(path.dirname(output), local);
+  if ((relative === ENTRY || outputTarget === ENTRY) && !query && !fragment) {
+    link.attrSet('data-catalog', '');
+    return relativeHref(output, ENTRY);
   }
-  const hash = fragment ? documentLinkFragment(fragment, getAnchors(target)) : '';
-  return result + (query ?? '') + hash;
+  if (sourceLinks && relative && outputs.has(target)) {
+    link.attrSet('data-source-link', '');
+    return companionHref(link, output, relative, query + fragment);
+  }
+  const pages = /\.html$/i.test(target) ? publishedPages(outputs) : null;
+  const source = pages?.get(relative) ?? pages?.get(outputTarget) ?? target;
+  if (source === srcPath && !query) return documentLinkFragment(fragment || '#top', getAnchors(source));
+  const destination = outputs.get(source);
+  if (destination) {
+    link.attrSet('data-chapter', chapterKey(destination));
+    const hash = fragment.length > 1 ? documentLinkFragment(fragment, getAnchors(source)) : fragment;
+    return relativeHref(output, destination) + query + hash;
+  }
+  if (companionRoot && !/\.(?:md|markdown|html)$/i.test(target)) {
+    if (!isWithin(sourceRoot, target)) throw new Error('Companion link outside source folder: ' + href);
+    return companionHref(link, output, path.join(companionRoot, path.relative(sourceRoot, target)), query + fragment);
+  }
+  // With relative companions the author writes paths from the output directory.
+  markCompanion(link, outputTarget, query + fragment);
+  return href;
 }
 
 function documentLinkFragment(fragment, anchors) {
@@ -112,12 +131,14 @@ function documentLinkFragment(fragment, anchors) {
   return hash;
 }
 
-// Anchors without href preserve the author's words even with scripts disabled.
-// Only the library can activate them after matching a verified edition.
+// A standalone reader can follow relative links when the collection is installed
+// alongside it. Library-only links keep their labels and let the picker resolve them.
 export function resolveLink(link, context) {
   const href = documentLink(link, context);
-  if (href === null || link.attrGet('data-chapter')) {
+  const chapter = link.attrGet('data-chapter') !== null;
+  const catalog = link.attrGet('data-catalog') !== null;
+  if ((chapter || catalog) && context.chapterLinks !== 'relative') {
     link.attrs.splice(link.attrIndex('href'), 1);
-    if (href !== null) link.attrSet('data-destination', href);
+    if (chapter) link.attrSet('data-destination', href);
   } else link.attrSet('href', href);
 }
