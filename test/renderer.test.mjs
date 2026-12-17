@@ -3,7 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { firefox } from 'playwright-core';
-import { FigureRenderer } from '../src/render/figures.mjs';
+import { FigureRenderer, svgFigure } from '../src/render/figures.mjs';
 import { createRenderer } from '../src/render/markdown.mjs';
 import { collectionTheme } from '../src/render/theme.mjs';
 import { renderPage } from '../src/render/page.mjs';
@@ -446,4 +446,35 @@ test('a single chapter with subsections is navigable and a reference jump can be
   assert.ok(box.y >= 50 && box.y < 150, String(box.y));
   assert.equal(await tab.getAttribute('html', 'data-answers'), 'hidden');
   assert.equal(await tab.locator('[data-return]').isVisible(), false);
+});
+
+test('an authored figure identifier replaces the automatic number in both caption and control', () => {
+  const box = { width: 220, height: 80, label: 16, markup: '<svg></svg>' };
+  const figure = caption => svgFigure(box, { kind: 'svg', caption, captionId: 'label', number: 2 });
+  for (const id of ['Figure 3.12', 'Fig. 9b', 'الشكل ٢.٣']) {
+    const html = figure(id + ' — Map & legend');
+    assert.doesNotMatch(html, /class="fig-num"/);
+    assert.ok(html.includes('aria-label="Expand ' + id + '"'));
+    assert.ok(html.includes('>' + id + ' — Map &amp; legend</span>'));
+  }
+  for (const caption of ['', 'Map', 'Figure out the next step']) {
+    assert.match(figure(caption), /class="fig-num">Fig\. 2<\/span>/);
+  }
+});
+
+test('narrow tables keep page numbers intact without widening the reader', async (t) => {
+  const result = await render({
+    markdown: '# Guide\n\n| Section | Page |\n| --- | ---: |\n| ' + 'long section '.repeat(10) + '| 529 |',
+    sourceRoot, srcPath: path.join(sourceRoot, 'guide.md'),
+  });
+  const browser = await firefox.launch();
+  t.after(() => browser.close());
+  const tab = await browser.newPage({ viewport: { width: 320, height: 600 } });
+  await tab.setContent(page({ page: result, heading: { title: 'Guide' }, collection, config: templateConfig, theme: collectionTheme(collection) }));
+  assert.deepEqual(await tab.locator('main tr > :last-child').evaluateAll(cells => cells.map(cell => {
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    return range.getClientRects().length;
+  })), [1, 1]);
+  assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 320);
 });

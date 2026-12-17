@@ -94,11 +94,14 @@ function inlineSvg(rawSvg, scope, labelledBy, { asImage = true } = {}) {
  * body size; the panel narrows to the space available and the viewer expands the drawing.
  */
 function figureHtml(inner, { caption = '', captionId = '', kind, preferredEm, floorPx, number, aspect = 1, nativeWidth }) {
+  const supplied = /^(?:fig(?:ure)?\.?|الشكل)\s+\p{Nd}+(?:[.-]\p{Nd}+)*[a-z]?(?![\p{L}\p{N}])/iu.exec(caption)?.[0];
+  const ordinal = supplied ? '' : `<span class="fig-num">Fig. ${number}</span>`;
+  const control = supplied ? escapeHtml(supplied) : `figure ${number}`;
   const label = caption ? ` <span class="figure-caption" id="${captionId}">${escapeHtml(caption)}</span>` : '';
   return [
     `<figure class="figure" data-kind="${kind}" style="--fig-w:${preferredEm.toFixed(1)}em;--fig-floor:${Math.ceil(floorPx)}px;--fig-viewport-width:${(74 / aspect).toFixed(2)}svh${nativeWidth ? `;--fig-native:${nativeWidth}px` : ''}">`,
     `<div class="figure-frame" translate="no">${inner}</div>`,
-    `<figcaption><span class="fig-num">Fig. ${number}</span>${label}<button type="button" class="expand-figure" data-expand aria-haspopup="dialog" aria-label="Expand figure ${number}">${icon('maximize-2', 15)}<span>Expand figure</span></button><span class="figure-pan-hint" aria-hidden="true">Scroll sideways to see the full figure</span></figcaption>`,
+    `<figcaption>${ordinal}${label}<button type="button" class="expand-figure" data-expand aria-haspopup="dialog" aria-label="Expand ${control}">${icon('maximize-2', 15)}<span>Expand figure</span></button><span class="figure-pan-hint" aria-hidden="true">Scroll sideways to see the full figure</span></figcaption>`,
     '</figure>',
   ].join('');
 }

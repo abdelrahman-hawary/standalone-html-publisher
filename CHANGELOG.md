@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.7 · Build 8
+
+- Keep the author’s figure number in the caption, accessible control and expanded view. Unnumbered figures retain automatic labels.
+- Keep short table headings and page numbers together on phones. Wide tables scroll inside the reading column.
+
 ## 2026.12.6 · Build 7
 
 - Publish linked books and reference material. Resolve Markdown destinations after filename mapping, retain page anchors, keep companion files in their existing folders and check chapter and section targets in the browser.

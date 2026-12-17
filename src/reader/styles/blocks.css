@@ -253,6 +253,8 @@
 
 .doc th,
 .doc td {
+  /* Use the word width for column sizing. Wide tables scroll inside their own frame. */
+  overflow-wrap: break-word;
   padding: 0.55em 0.9em;
   border-bottom: 1px solid var(--rule);
   text-align: start;
