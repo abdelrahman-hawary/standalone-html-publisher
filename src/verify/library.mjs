@@ -66,22 +66,36 @@ async function checkNarrowTransition(page) {
 
 async function checkReturnPoint(page, frame) {
   if (!await frame.locator('[data-contents]').count()) return;
-  await page.setViewportSize({ width: 320, height: 570 });
-  const root = frame.locator('html');
-  const position = () => root.evaluate(el => el.ownerDocument.defaultView.scrollY);
-  const start = await root.evaluate(async el => {
+  // WebKit can acknowledge the outer resize before srcdoc has switched to
+  // its compact layout. Sample the frame only once that layout has painted.
+  const viewport = { width: 320, height: 570 };
+  await page.setViewportSize(viewport);
+  await page.waitForFunction(({ width, height }) => {
+    const view = document.querySelector('iframe.visible').contentWindow;
+    return view.innerWidth === width && view.innerHeight === height &&
+      view.document.querySelector('#contents').hasAttribute('popover');
+  }, viewport);
+  const position = (toEnd = false) => frame.locator('html').evaluate(async (el, scroll) => {
     const view = el.ownerDocument.defaultView;
+    const paint = () => new Promise(resolve => view.requestAnimationFrame(resolve));
     await el.ownerDocument.fonts.ready;
-    view.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
+    await paint();
+    if (scroll) view.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
+    await paint();
+    await paint();
     return view.scrollY;
-  });
+  }, toEnd);
+  const start = await position(true);
   if (start > 0) {
     await frame.locator('[data-contents]').press('Enter');
     await frame.locator('#contents a').first().click();
     const back = frame.locator('[data-return]');
     await back.waitFor({ state: 'visible', timeout: 5000 });
+    const jump = await position();
     await back.press('Enter');
-    assert.ok(Math.abs(await position() - start) < 2, 'Contents lost the reading position inside the library');
+    await back.waitFor({ state: 'hidden', timeout: 5000 });
+    const end = await position();
+    assert.ok(Math.abs(end - start) < 2, `Contents lost the reading position: ${start} → ${jump} → ${end}`);
   }
   await frame.locator('.bar-id').press('Enter');
   await page.setViewportSize({ width: 1440, height: 840 });
