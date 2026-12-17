@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { isWithin } from '../config.mjs';
 import { plainText } from './parser.mjs';
 
 const reserved = ['top', 'content', 'contents', 'contents-title', 'reading-settings',
@@ -64,17 +65,24 @@ export function outline(tokens, env) {
 // Match opaque keys inside the verified pages. The standalone reader needs no lookup.
 export const chapterKey = file => createHash('sha256').update(file.split(path.sep).join('/')).digest('hex');
 
-export function documentLink(link, srcPath, outputs, getAnchors) {
+export function documentLink(link, { srcPath, outputs, getAnchors, sourceRoot, companionRoot }) {
   const href = link.attrGet('href');
   if (/^(?:[a-z][\w+.-]*:|\/)/i.test(href)) return href;
   const [, file, query, fragment] = href.match(/^([^?#]*)(\?[^#]*)?(#.*)?$/);
   const target = file ? path.resolve(path.dirname(srcPath), decodeURIComponent(file)) : srcPath;
   let result = '';
   if (file) {
-    if (!outputs?.has(target) || !outputs.has(srcPath)) return href;
-    link.attrSet('data-chapter', chapterKey(outputs.get(target)));
-    result = path.relative(path.dirname(outputs.get(srcPath)), outputs.get(target))
-      .split(path.sep).map(encodeURIComponent).join('/');
+    if (!outputs?.has(srcPath)) return href;
+    let destination = outputs.get(target);
+    if (destination) {
+      link.attrSet('data-chapter', chapterKey(destination));
+    } else {
+      if (!companionRoot || /\.(?:md|markdown|html)$/i.test(target)) return href;
+      if (!isWithin(sourceRoot, target)) throw new Error('Companion link outside source folder: ' + href);
+      destination = path.join(companionRoot, path.relative(sourceRoot, target));
+    }
+    result = path.relative(path.dirname(outputs.get(srcPath)), destination)
+      .split(path.sep).map(encodeURIComponent).join('/') || '.';
   }
   let hash = fragment ?? '';
   if (hash.length > 1) {

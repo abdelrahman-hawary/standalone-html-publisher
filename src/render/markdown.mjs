@@ -340,7 +340,7 @@ export async function createRenderer({ figures, outputs: destinations, mathBreak
   md.renderer.rules.code_block = md.renderer.rules.fence = (tokens, idx, _o, env) => env.blocks.get(idx);
 
   /** Render one Markdown document. The collection accent tints Mermaid diagrams. */
-  return async function render({ markdown, srcPath, sourceRoot, accent, outputs = destinations }) {
+  return async function render({ markdown, srcPath, sourceRoot, accent, outputs = destinations, companionRoot }) {
     const mdDir = path.dirname(srcPath);
     const env = {
       srcPath,
@@ -374,7 +374,7 @@ export async function createRenderer({ figures, outputs: destinations, mathBreak
       wordCount += text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
       for (const child of t.children ?? []) {
         if (child.type === 'link_open') {
-          child.attrSet('href', documentLink(child, srcPath, outputs, getAnchors));
+          child.attrSet('href', documentLink(child, { srcPath, outputs, getAnchors, sourceRoot, companionRoot }));
         } else if (child.type === 'image') {
           const src = child.attrGet('src');
           const alt = plainText(child);

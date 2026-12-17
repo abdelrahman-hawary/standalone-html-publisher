@@ -2,7 +2,7 @@
 
 ## 2026.12.6 · Build 7
 
-- Publish linked books and reference material. Resolve Markdown destinations after filename mapping, retain page anchors and check chapter and section targets in the browser.
+- Publish linked books and reference material. Resolve Markdown destinations after filename mapping, retain page anchors, keep companion files in their existing folders and check chapter and section targets in the browser.
 - Read footnotes in place, follow backlinks, display task lists, and render inline keyboard keys, subscripts and superscripts. Preserve formatted titles and opening material.
 - Embed JPEG, WebP and GIF images alongside PNG and SVG, including inside paragraphs. Load additional Shiki grammars on demand. Accept indented listings and fence metadata.
 - Refresh the dark indigo and light pearl palettes. Filter the outline by heading, switch themes from the toolbar and see a reading estimate separate from the title.

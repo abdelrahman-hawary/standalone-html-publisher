@@ -69,6 +69,7 @@ async function buildLocked(config, options) {
           markdown: fs.readFileSync(doc.srcPath, 'utf8'),
           srcPath: doc.srcPath,
           sourceRoot: doc.sourceRoot,
+          companionRoot: config.companions === 'collection' ? doc.collection.directory || '.' : null,
           accent: doc.collection.accent.light,
         });
       } catch (error) {

@@ -192,7 +192,15 @@
   font-size: 1em;
 }
 
-@media screen {
+/* Keep this breakpoint aligned with placeContents(). A resized frame reflows
+   before the media-query change event can clear the old data-index attribute. */
+@media screen and (width < 85rem) {
+  [data-index] .toc {
+    display: none;
+  }
+}
+
+@media screen and (min-width: 85rem) {
   [data-index] .page {
     display: grid;
     grid-template-columns: 16rem minmax(0, var(--sheet));

@@ -114,6 +114,8 @@ export function loadConfig({ config, library, out } = {}) {
   if (!required.length || required.some((engine) => !ENGINES.includes(engine))) {
     throw new Error(`publish.engines must list one or more of: ${ENGINES.join(', ')}`);
   }
+  const companions = raw.publish?.companions ?? 'relative';
+  if (!['relative', 'collection'].includes(companions)) throw new Error('Unknown publish.companions');
   const profile = raw.publish?.profile ?? 'full';
   if (!['full', 'collection'].includes(profile)) throw new Error('Unknown publish.profile');
   const asset = (name, ext) => {
@@ -130,7 +132,7 @@ export function loadConfig({ config, library, out } = {}) {
   const stage = path.resolve(out || process.env.PUBLISHER_STAGE || (raw.stage ? path.resolve(path.dirname(file), raw.stage) : defaultStage(file)));
   return {
     file, root, source, destination, collections, language, direction, settingsKey, mathBreaks, stage,
-    profile, fallbackFonts,
+    profile, companions, fallbackFonts,
     requiredEngines: [...new Set(required)],
     author: raw.author == null ? '' : text(raw.author, 'author'),
     attribution: raw.attribution == null ? '' : text(raw.attribution, 'attribution'),

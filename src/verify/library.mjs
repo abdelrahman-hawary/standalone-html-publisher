@@ -28,7 +28,9 @@ async function fits(page, reader = false) {
     await page.setViewportSize({ width, height: 840 });
     const scope = reader ? page.frameLocator('iframe.visible') : page;
     const overflow = await scope.locator('html').evaluate(async root => {
+      const view = root.ownerDocument.defaultView;
       await root.ownerDocument.fonts.ready;
+      await new Promise(resolve => view.requestAnimationFrame(() => view.requestAnimationFrame(resolve)));
       const bar = root.querySelector('.bar-inner');
       return Math.max(root.scrollWidth - root.clientWidth, bar ? bar.scrollWidth - bar.clientWidth : 0);
     });
@@ -41,6 +43,25 @@ async function colors(page) {
     const { worst, sample } = await contrastCheck(page, theme);
     assert.ok(Number.isFinite(worst) && worst >= 4.5, `${theme} library: contrast ${worst} for ${sample}`);
   }
+}
+
+// A frame can reflow before its reader gets the media-query change event. Measure
+// that first layout as well as the settled layouts exercised by fits().
+async function checkNarrowTransition(page) {
+  const overflow = await page.locator('iframe.visible').evaluate(frame => {
+    const doc = frame.contentDocument;
+    const root = doc.documentElement;
+    const bar = doc.querySelector('.bar-inner');
+    const original = frame.style.width;
+    try {
+      frame.style.width = '320px';
+      frame.getBoundingClientRect();
+      return Math.max(root.scrollWidth - root.clientWidth, bar.scrollWidth - bar.clientWidth);
+    } finally {
+      frame.style.width = original;
+    }
+  });
+  assert.equal(overflow, 0, `reader at first 320px layout: ${overflow}px horizontal overflow`);
 }
 
 async function checkReturnPoint(page, frame) {
@@ -100,6 +121,7 @@ async function checkLibrary(browser, file, docs, expected, isolated, partial) {
   const frame = page.frameLocator('iframe.visible');
   const library = frame.locator('[data-library]');
   await library.waitFor();
+  await checkNarrowTransition(page);
   await fits(page, true);
   assert.equal(await frame.locator('html[data-reader]').count(), 1);
   // Fragment links in srcdoc can resolve against Library.html and replace the reader.

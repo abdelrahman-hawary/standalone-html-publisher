@@ -99,3 +99,15 @@ test('currency in prose and an inline expression can share a paragraph', async (
   assert.match(html, /Pay \$5–\$10, then compute/);
   assert.equal((html.match(/<annotation /g) || []).length, 2);
 });
+
+test('a nested HTML tree can keep companion media at the collection root', async () => {
+  const outputs = new Map([['/docs/one.md', 'HTML/Guides/one.html']]);
+  const markdown = '# T\n\n[Book](books/my%20book.pdf#page=4) [Audio](Audio) [Web](https://example.org/a)';
+  const direct = await page(markdown, { outputs });
+  assert.match(direct.html, /href="books\/my%20book.pdf#page=4"/);
+  const adjusted = await page(markdown, { outputs, companionRoot: '.' });
+  assert.match(adjusted.html, /href="..\/..\/books\/my%20book.pdf#page=4"/);
+  assert.match(adjusted.html, /href="..\/..\/Audio"/);
+  assert.match(adjusted.html, /href="https:\/\/example.org\/a"/);
+  await assert.rejects(page('# T\n\n[Other](../elsewhere.pdf)', { outputs, companionRoot: '.' }), /outside/);
+});

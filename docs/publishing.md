@@ -38,6 +38,7 @@ published/
 | `mathBreaks` | `inline` and `display` arrays of literal `{ "from": "…", "to": "…" }` TeX substitutions for layout. The generated math annotation keeps the original expression. |
 | `stage` | Staging directory, relative to the configuration. Defaults to a directory per configuration under `$XDG_CACHE_HOME/standalone-html-publisher` or `~/.cache/standalone-html-publisher`. `--out DIR` and `PUBLISHER_STAGE` take precedence. |
 | `fallbackFonts` | Optional array of `{"file":"extra.ttf","license":"OFL.txt"}` entries. Supply regular files inside the configuration folder, with permission to subset and embed each font. The license text travels with the pages. |
+| `publish.companions` | `relative` keeps file and directory links as written. Use `collection` when HTML lives in a nested tree alongside the original books and media. Relative non-document links then resolve from the collection root, retaining the source-relative paths. The source and destination must still be separate. This option does not copy companion files. |
 | `publish.profile` | `full` or `collection`. See [verification profiles](#verification-profiles). |
 | `publish.engines` | Browser engines whose verification publication requires: any of `chromium`, `firefox`, and `webkit`. Defaults to all three. |
 
