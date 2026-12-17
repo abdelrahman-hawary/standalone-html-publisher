@@ -62,6 +62,29 @@
     };
   }
 
+  // Repeated titles such as "Summary" need context in search results. Use only
+  // selected, verified headings. If there's no distinct heading, use edition order.
+  function distinguishTitles(docs) {
+    const headings = new Map();
+    const duplicates = new Map();
+    for (const [index, item] of docs.entries()) {
+      if (!headings.has(item.group)) headings.set(item.group, item.title);
+      const key = normalize((item.label || 'Notes') + ' ' + item.title);
+      if (!duplicates.has(key)) duplicates.set(key, []);
+      duplicates.get(key).push({ item, number: index + 1, heading: headings.get(item.group) });
+    }
+    for (const matches of duplicates.values()) {
+      if (matches.length === 1) continue;
+      const counts = new Map();
+      for (const { heading } of matches) counts.set(heading, (counts.get(heading) || 0) + 1);
+      for (const { item, number, heading } of matches) {
+        const context = heading !== item.title && counts.get(heading) === 1 ? heading : 'Document ' + number;
+        item.title += ' — ' + context;
+        item.search += ' ' + normalize(context);
+      }
+    }
+  }
+
   async function load(files) {
     const candidates = files.filter(file => /\.html$/i.test(file.name) && sizes.has(file.size));
     const found = new Map();
@@ -81,15 +104,17 @@
       byId('resume').hidden = true;
       courses = new Map();
       chapters.clear();
-      for (const [digest, , dark, light] of editions) {
+      for (const [digest, , dark, light, group] of editions) {
         const item = found.get(digest);
         if (!item) continue;
         if (item.key) chapters.set(item.key, item);
+        item.group = group;
         item.color = `light-dark(${light}, ${dark})`;
         if (!courses.has(item.code)) courses.set(item.code, []);
         courses.get(item.code).push(item);
         found.delete(digest);
       }
+      for (const docs of courses.values()) distinguishTitles(docs);
       const available = courses.size > 0;
       byId('welcome').hidden = available;
       byId('workspace').hidden = byId('pick-files').hidden = !available;
@@ -128,7 +153,7 @@
       button.onclick = () => chooseCourse(code);
       list.append(button);
     };
-    add('', 'All courses', Array.from(courses.values()).reduce((n, docs) => n + docs.length, 0));
+    add('', 'All collections', Array.from(courses.values()).reduce((n, docs) => n + docs.length, 0));
     for (const [code, docs] of courses) add(code, docs[0].course, docs.length);
   }
 
@@ -139,7 +164,7 @@
       if (button.dataset.code === code) button.setAttribute('aria-current', 'true');
       else button.removeAttribute('aria-current');
     }
-    byId('heading').textContent = code ? courses.get(code)[0].course : 'All courses';
+    byId('heading').textContent = code ? courses.get(code)[0].course : 'All collections';
     render();
     window.scrollTo(0, 0);
   }
@@ -169,7 +194,7 @@
       }
       results.append(group);
     }
-    const overview = !selected && !query.value ? courses.size + ' courses · ' : '';
+    const overview = !selected && !query.value ? courses.size + ' collections · ' : '';
     byId('count').textContent = overview + count + (count === 1 ? ' document' : ' documents');
     byId('results').replaceChildren(results);
     byId('empty').hidden = count !== 0;
@@ -248,11 +273,19 @@
           link.replaceWith(...link.childNodes);
           continue;
         }
-        link.hidden = false;
+        const hash = new URL(link.dataset.destination, document.baseURI).hash || '#top';
+        link.setAttribute('href', hash);
         link.addEventListener('click', event => {
           event.preventDefault();
-          open(target, link.hash || '#top');
+          open(target, hash);
         });
+      }
+      for (const link of doc.querySelectorAll('a[data-catalog]')) {
+        link.setAttribute('href', '#');
+        link.onclick = event => {
+          event.preventDefault();
+          browse();
+        };
       }
       // srcdoc inherits the catalog's base URL. Keep local jumps in the reader.
       // Its contents menu already handles its own links and prevents the default.

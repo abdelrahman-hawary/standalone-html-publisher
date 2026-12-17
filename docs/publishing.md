@@ -30,6 +30,7 @@ published/
 | `root` | Base directory for collection paths. Defaults to the directory containing the configuration. |
 | `source`, `destination` | Relative directories within each collection. Defaults are `content` and `published`. |
 | `collections` | Collection definitions with an optional relative `directory`, a unique `code`, and a `title`. Set `accent.light` and `accent.dark` to six-digit hex colors. Without a collection list, the root is treated as one collection. |
+| `collections[].files` | Optional list of Markdown files relative to the collection source. Only these files and their local images are tracked. Listed pages keep their names and folders. Use `"source": "", "destination": "", "files": ["README.md"]` on a collection for a root catalog beside other collections. Rules can add labels only. |
 | `collections[].rules` | Optional filename rules. Every Markdown basename must match exactly one `match` regular expression. `folder`, `name`, and `label` can use replacement groups such as `$1`. Names are assigned before the `.html` extension is added. |
 | `heading` | Regular expression for the full H1. Capture `title`, with optional `code`, `label`, and `subtitle` groups. Keep the words of the source heading in order. |
 | `author`, `attribution`, `language` | Optional author metadata, visible footer credit, and document language as a BCP 47 tag. Language defaults to `en` and also sets the page direction, so `ar` gives a right-to-left page. Interface labels stay in English. |
@@ -113,10 +114,14 @@ Use the same configuration and stage for every command. Run `npm run library -- 
 
 1. Open **Library.html** directly in a browser. Choose the semester folder, one course, or individual HTML files. A browser may label local folder selection as an upload. The page has no server and sends no files anywhere.
 2. The library checks selected HTML against the sizes and SHA-256 digests of this build before parsing any document. Missing, modified, unrelated and duplicate copies produce no extra rows. Renaming files or moving the folder preserves recognition. Select the folder again after changes on disk. Newly published editions need their corresponding entry point.
-3. Select a course, search with **Alt+/**, or expand a group. Open a document and use **Contents** as usual. Return through **Library**, then use **Resume** or open another result. The back arrow returns to the other open document with its exercise state intact.
+3. Select a collection, search with **Alt+/**, or expand a group. Open a document and use **Contents** as usual. Return through **Library**, then use **Resume** or open another result. The back arrow returns to the other open document with its exercise state intact.
 4. Close the library tab to release the session. The next visit requires a new selection. If folder selection is unavailable, use **Select files**. A directly opened lecture always has its own reader and makes no attempt to access other files.
 
-The entry point contains a list of authorized byte hashes, sizes, course colors and the library interface. The browser retains selected, validated bytes in memory for the session and keeps at most two readers mounted at rest. No source paths, extra copies of the lectures or private configuration are published in the entry point. The browser must support local HTML scripts and Web Crypto. A file preview that blocks scripts can still show the body of a standalone lecture.
+Links to other published pages can use a Markdown path or the corresponding HTML path relative to the source. A link to the root `Library.html` returns to the catalog. Direct readers preserve the link text without offering unavailable navigation. Self-links and local headings work independently. Links to companion files still need the files in their original relative locations.
+
+Repeated titles within a collection include the first selected heading in the same output folder when it distinguishes them. Otherwise the library adds a document number. These hints also work in search and do not change the reader's heading.
+
+The entry point contains authorized byte hashes, sizes, collection colors, numeric group identifiers and the library interface. The browser retains selected, validated bytes in memory for the session and keeps at most two readers mounted at rest. No source paths, extra copies of the lectures or private configuration are published in the entry point. The browser must support local HTML scripts and Web Crypto. A file preview that blocks scripts can still show the body of a standalone lecture.
 
 The library check exercises a full selection, course switching, search, a partial selection with duplicate and altered bytes, and a renamed standalone page while offline. Its result is bound to the library hash, stage digest and input fingerprint. Publication installs those checked bytes and verifies them on disk. Library failures cannot be bypassed by an earlier verification stamp.
 

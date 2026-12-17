@@ -68,6 +68,7 @@ async function verifyDocument(browser, doc, config, shotsDir, engine) {
 
     // Content integrity against the source.
     const dom = await readPage(page);
+    if (dom.activeLibraryLinks) fail('Standalone reader contains active library links');
     if (dom.malformedMath) fail(`${dom.malformedMath} MathML elements have an invalid number of operands`);
     if (dom.h1Count !== 1) fail(`${dom.h1Count} h1 elements`);
     if (dom.duplicateIds.length) fail(`duplicate page IDs: ${dom.duplicateIds.slice(0, 3).join(', ')}`);

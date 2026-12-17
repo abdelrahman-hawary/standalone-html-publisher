@@ -116,7 +116,9 @@ export function loadConfig({ config, library, out } = {}) {
   if (areas.some((a, i) => areas.some((b, j) => i !== j && (a.tree ? isWithin(a.file, b.file) : a.file === b.file)))) {
     throw new Error('Source and publication directories must not overlap');
   }
-  if (areas.some(({ file }) => file === path.join(root, ENTRY))) throw new Error(`${ENTRY} is reserved for the library`);
+  if (areas.some(({ file }) => path.relative(root, file).split(path.sep)[0].toLowerCase() === ENTRY.toLowerCase())) {
+    throw new Error(`${ENTRY} is reserved for the library`);
+  }
   const mathBreaks = Object.fromEntries(['display', 'inline'].map(kind => [
     kind,
     records(raw.mathBreaks?.[kind] ?? [], `mathBreaks.${kind}`).map(point => ({

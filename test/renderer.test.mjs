@@ -28,7 +28,7 @@ test('section links remain unique and use non-interactive labels', async () => {
   assert.doesNotMatch(contents.at(-1).html, /<a\b/);
 });
 
-test('standalone readers hide library-only links until the library verifies them', async (t) => {
+test('standalone chapter labels stay readable without active library links', async (t) => {
   const source = path.join(sourceRoot, 'one.md');
   const target = path.join(sourceRoot, 'two.md');
   const standalone = await createRenderer({ outputs: new Map([[source, 'one.html'], [target, 'two.html']]) });
@@ -36,7 +36,7 @@ test('standalone readers hide library-only links until the library verifies them
     srcPath: source,
     sourceRoot,
     root: sourceRoot,
-    markdown: '# One\n\n[Next](two.md)',
+    markdown: '# One\n\nRead [**Next**](two.md) or [Browse](Library.html). [Here](one.md#one)',
   });
   const browser = await firefox.launch();
   t.after(() => browser.close());
@@ -44,7 +44,10 @@ test('standalone readers hide library-only links until the library verifies them
   await tab.setContent(page({ page: result, heading: { title: 'One' }, collection, config: templateConfig, theme: collectionTheme(collection) }));
   const link = tab.locator('a[data-chapter]');
   assert.equal(await link.count(), 1);
-  assert.equal(await link.isHidden(), true);
+  assert.equal(await link.isVisible(), true);
+  assert.equal(await link.getAttribute('href'), null);
+  assert.equal(await tab.locator('.doc p').innerText(), 'Read Next or Browse. Here');
+  assert.deepEqual(await tab.locator('.doc a[href]').evaluateAll(links => links.map(a => a.getAttribute('href'))), ['#top']);
 });
 
 test('Arabic blocks and runs retain their characters and reading direction', async () => {

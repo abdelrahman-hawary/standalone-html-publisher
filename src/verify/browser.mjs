@@ -22,7 +22,8 @@ export async function readPage(page) {
     });
     return {
       ids: [...ids],
-      links: [...doc.querySelectorAll('a[href]')].map(a => a.getAttribute('href')),
+      links: [...doc.querySelectorAll('a[href], a[data-destination]')].map(a => a.dataset.destination ?? a.getAttribute('href')),
+      activeLibraryLinks: doc.querySelectorAll('a[href]:is([data-chapter], [data-catalog])').length,
       duplicateIds: duplicates,
       h1Count: document.querySelectorAll('h1').length,
       title: title.textContent,

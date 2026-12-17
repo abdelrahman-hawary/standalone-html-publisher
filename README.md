@@ -23,7 +23,7 @@ For a collection, open **Library.html** and choose its folder or select publishe
 
 ## What you get
 
-- **Book navigation.** Filter the outline by section title. Press Enter to jump or Escape to clear the query. Follow footnotes back to their references. Links between chapters follow the output filenames and open selected editions inside the library.
+- **Book navigation.** Filter the outline by section title. Press Enter to jump or Escape to clear the query. Follow footnotes back to their references. Chapter and catalog references keep their text when opened alone. The library activates links to verified chapters and the catalog, even after a file is renamed.
 
 - **A reader for long study sessions.** Pages open on deep black with clear blue, violet and turquoise accents; a light theme and one that follows the system are a click away. The text size changes without touching the controls.
 - **Navigation that folds away.** Contents list every section and its parts and follow your place. Dock them beside the page on a wide screen or put them away; on smaller screens they open from the toolbar. Fold any section, or all of them into an outline, and your place on the page holds.

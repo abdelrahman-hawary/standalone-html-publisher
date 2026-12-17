@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright-core';
-import { isWithin } from '../config.mjs';
+import { imagePath } from './image-path.mjs';
 import { escapeHtml } from './html.mjs';
 import { icon } from './icons.mjs';
 
@@ -284,15 +284,7 @@ export class FigureRenderer {
 
 /** Embed an image referenced from Markdown. Paths must stay inside `sourceRoot`. */
 export async function renderImage({ mdDir, sourceRoot, src, alt, index, number, renderer, inline = false }) {
-  if (/^(?:[a-z][\w+.-]*:|[\\/])/i.test(src)) throw new Error('Only local figure paths are supported: ' + src);
-  const abs = path.resolve(mdDir, decodeURIComponent(src.trim()));
-  if (!isWithin(sourceRoot, abs)) {
-    throw new Error(`Figure path leaves the source folder: ${src}`);
-  }
-  if (!fs.existsSync(abs)) throw new Error(`Figure not found: ${src} (${abs})`);
-  if (!fs.lstatSync(abs).isFile() || !isWithin(fs.realpathSync(sourceRoot), fs.realpathSync(abs))) {
-    throw new Error(`Figure must be a regular file inside the source folder: ${src}`);
-  }
+  const abs = imagePath(mdDir, sourceRoot, src);
   const caption = (alt || '').trim();
   const captionId = `fig-${index}-caption`;
   const ext = path.extname(abs).toLowerCase();

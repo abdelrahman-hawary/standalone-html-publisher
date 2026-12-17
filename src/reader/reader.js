@@ -18,11 +18,6 @@
     return Array.prototype.slice.call((scope || document).querySelectorAll(selector));
   }
 
-  // Cross-document links belong to the optional library shell. A standalone file must stay
-  // portable when its neighboring pages are absent, so remove those links from its layout until
-  // the library controller verifies and enables them in its reader frame.
-  $all('a[data-chapter]').forEach(function (link) { link.hidden = true; });
-
   function save(key, value) {
     try {
       localStorage.setItem(key, String(value));

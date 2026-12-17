@@ -2,8 +2,8 @@
 [hidden] { display: none !important; }
 :root {
   color-scheme: dark;
-  --sans: Inter, Vazirmatn, system-ui, sans-serif;
-  --serif: 'Source Serif 4', Vazirmatn, Georgia, serif;
+  --sans: Inter, Vazirmatn, 'Notes Symbols', 'Reader Fallback', system-ui, sans-serif;
+  --serif: 'Source Serif 4', Vazirmatn, 'Notes Symbols', 'Reader Fallback', Georgia, serif;
   --edge: clamp(1rem, 4vw, 4rem);
   --wash: color-mix(in oklab, var(--heading) 9%, transparent);
   color: var(--ink);

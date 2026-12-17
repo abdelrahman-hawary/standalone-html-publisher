@@ -15,13 +15,17 @@ const asset = name => fs.readFileSync(path.join(import.meta.dirname, name), 'utf
 export async function renderLibrary(config, docs, manifest) {
   const scripts = new Set();
   const titles = [];
+  const groups = new Map();
   const entries = docs.map(doc => {
     const { bytes, digest } = readStagedDocument(config, manifest, doc.outRel);
     const html = bytes.toString('utf8');
     titles.push(html.match(/<title>(.*?)<\/title>/s)?.[1] || '');
     for (const [, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) scripts.add(code);
     const { dark, light } = doc.collection.accent;
-    return [digest, bytes.length, dark, light];
+    // Group by output directory without shipping its name or any source paths.
+    const folder = path.dirname(doc.outRel);
+    if (!groups.has(folder)) groups.set(folder, groups.size);
+    return [digest, bytes.length, dark, light, groups.get(folder)];
   });
   const proseText = titles.join(' ') + ' · — …';
   const fonts = await loadFonts({ fallbackFonts: config.fallbackFonts, proseText, codeText: '', figureText: '' });
@@ -60,7 +64,7 @@ ${asset('library.css')}
 <section id="welcome" aria-labelledby="start-title">
   <div class="orbit" aria-hidden="true"><i></i><i></i>${icon('book-open', 42)}</div>
   <h1 id="start-title">Open your library</h1>
-  <p>Choose a semester or course folder to browse your notes and search across documents.</p>
+  <p>Choose a folder or select published pages to browse and search your documents offline.</p>
   <div class="choices">
     <button class="primary" id="choose">${icon('folder-open', 20)} Choose folder</button>
     <button class="secondary" id="select">${icon('files', 18)} Select files</button>
@@ -70,7 +74,7 @@ ${asset('library.css')}
 <p id="status" role="status" aria-live="polite"></p>
 <div id="workspace" hidden>
   <aside>
-    <h2 id="scope">Courses</h2>
+    <h2 id="scope">Collections</h2>
     <nav id="courses" aria-labelledby="scope"></nav>
   </aside>
   <section id="shelf" aria-labelledby="heading">

@@ -19,15 +19,18 @@ test('library uses only selected, verified pages and publishes the exact checked
   for (const course of collections) {
     const folder = path.join(root, course.code, 'content');
     fs.mkdirSync(folder, { recursive: true });
+    fs.mkdirSync(path.join(folder, 'part'));
+    fs.writeFileSync(path.join(folder, 'part', '1.md'), '# Part Two');
+    fs.writeFileSync(path.join(folder, 'part', '2.md'), '# Topic 2');
     for (const n of ['1', '2']) {
       fs.writeFileSync(path.join(folder, n + '.md'), '# Topic ' + n + '\n\n## Exercise\n\n**12. Solve this**\n\n**Answer:** Done\n\n## Notes\n\n' + course.code + n + ' searchable.' +
-        (n === '1' ? '\n\n[Next](2.md#notes)' : ''));
+        (n === '1' ? '\n\n[Next](2.md#notes) · [Catalog](../../Library.html)' : ''));
     }
   }
   const config = loadConfig({ config: file, out: path.join(root, 'stage') });
   await build(config);
   const manifest = readManifest(config);
-  writeStamp(config, manifest, { engine: 'chromium', version: 'test', documents: 4 });
+  writeStamp(config, manifest, { engine: 'chromium', version: 'test', documents: 8 });
   const staged = path.join(config.stage, 'Library.html');
   const live = path.join(root, 'Library.html');
   // A standalone-only publication must not take ownership of an unrelated file.

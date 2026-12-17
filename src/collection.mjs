@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { markdownParser } from './render/parser.mjs';
+import { imagePath } from './render/image-path.mjs';
 import { htmlName, isWithin, relativeLocation } from './config.mjs';
 
 function walkFiles(directory) {
@@ -9,55 +11,25 @@ function walkFiles(directory) {
   });
 }
 
-const ASSET_EXTENSIONS = /\.(?:svg|png|jpe?g|gif|webp)$/i;
-const MARKDOWN_IMAGE = /!\[[^\]]*\]\(\s*<?([^\s)>]+)>?(?:\s+["'][^"']*["'])?\s*\)/gi;
-const HTML_IMAGE = /<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi;
-
-/**
- * A file collection owns selected Markdown pages, but their embedded local images are still
- * build inputs. Include those assets without accidentally publishing every sibling document.
- */
-function referencedAssets(sourceRoot, markdownFiles) {
+// A listed page owns its embedded images, including Markdown reference definitions.
+// Parse with the renderer's dialect to ignore literal code, examples and escaped HTML.
+function listedInputs(sourceRoot, names) {
   const root = fs.realpathSync(sourceRoot);
-  const assets = new Set();
-  for (const markdown of markdownFiles) {
-    const source = fs.readFileSync(markdown, 'utf8');
-    const references = [];
-    for (const pattern of [MARKDOWN_IMAGE, HTML_IMAGE]) {
-      pattern.lastIndex = 0;
-      let match;
-      while ((match = pattern.exec(source))) references.push(match[1]);
-    }
-    for (const reference of references) {
-      if (!reference || reference.startsWith('#') || reference.startsWith('/') || reference.startsWith('//') || /^[a-z][a-z\d+.-]*:/i.test(reference)) continue;
-      const raw = reference.split(/[?#]/, 1)[0];
-      let decoded;
-      try {
-        decoded = decodeURIComponent(raw);
-      } catch {
-        throw new Error(`Invalid local asset reference in ${markdown}: ${reference}`);
-      }
-      const candidate = path.resolve(path.dirname(markdown), decoded);
-      if (!ASSET_EXTENSIONS.test(candidate)) continue;
-      const entry = fs.lstatSync(candidate, { throwIfNoEntry: false });
-      if (!entry) continue;
-      if (!entry.isFile()) throw new Error(`Not a regular image asset: ${candidate}`);
-      const real = fs.realpathSync(candidate);
-      if (!isWithin(root, real)) throw new Error(`Image asset escapes the collection: ${candidate}`);
-      assets.add(candidate);
-    }
-  }
-  return [...assets].sort();
-}
-
-function selectedFiles(sourceRoot, names) {
   const files = names.map(name => path.join(sourceRoot, name));
+  const assets = new Set();
+  const parser = markdownParser();
   for (const file of files) {
     if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
       throw new Error(`Not a regular Markdown file: ${file}`);
     }
+    if (!isWithin(root, fs.realpathSync(file))) throw new Error(`Markdown escapes the source directory: ${file}`);
+    for (const token of parser.parse(fs.readFileSync(file, 'utf8'), {})) {
+      for (const child of token.children ?? []) {
+        if (child.type === 'image') assets.add(imagePath(path.dirname(file), sourceRoot, child.attrGet('src')));
+      }
+    }
   }
-  return files;
+  return [...files, ...[...assets].sort()];
 }
 
 const sourceDir = (config, c) => path.join(config.root, c.directory, c.source);
@@ -75,8 +47,7 @@ export function sourceFiles(config) {
     if (!isWithin(fs.realpathSync(config.root), fs.realpathSync(sourceRoot))) {
       throw new Error(`Source directory escapes the collection: ${sourceRoot}`);
     }
-    const selected = collection.files ? selectedFiles(sourceRoot, collection.files) : null;
-    const files = selected ? [...selected, ...referencedAssets(sourceRoot, selected)] : walkFiles(sourceRoot).sort();
+    const files = collection.files ? listedInputs(sourceRoot, collection.files) : walkFiles(sourceRoot).sort();
     return files.map(file => ({ sourceRoot, collection, file }));
   });
 }
@@ -161,7 +132,6 @@ function canonical(file) {
 export function checkCaptureDirectory(config, directory) {
   const base = canonical(path.resolve(directory));
   for (const collection of config.collections) {
-    if (collection.files) continue;
     for (const folder of [sourceDir(config, collection), outputDir(config.root, collection)]) {
       if (isWithin(canonical(folder), base)) {
         throw new Error('Keep screenshots outside source and published directories.');

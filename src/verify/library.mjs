@@ -97,6 +97,11 @@ async function checkLibrary(browser, file, docs, expected, isolated, partial) {
   await page.locator('#workspace').waitFor({ timeout: 90000 });
   const rows = page.locator('.document');
   assert.equal(await rows.count(), expected);
+  const distinct = await page.locator('details').evaluateAll(groups => groups.every(group => {
+    const names = Array.from(group.querySelectorAll('.document'), row => row.textContent);
+    return new Set(names).size === names.length;
+  }));
+  assert.ok(distinct, 'Ambiguous document rows in a collection');
   const courseCount = new Set(docs.map(doc => doc.collection.code)).size;
   assert.equal(await page.locator('details').count(), courseCount);
   await fits(page);
@@ -136,11 +141,20 @@ async function checkLibrary(browser, file, docs, expected, isolated, partial) {
   const currentKey = await frame.locator('article').getAttribute('data-page-key');
   const chapter = frame.locator(`.doc a[data-chapter]:not([data-chapter="${currentKey}"])`).first();
   if (await chapter.count() && expected > 1) {
-    const hash = await chapter.evaluate(link => link.hash || '#top');
+    const target = await chapter.evaluate(link => ({ key: link.dataset.chapter, hash: link.hash }));
     await chapter.click();
-    await page.waitForFunction(value => document.querySelector('iframe.visible').contentWindow.location.hash === value, hash);
+    await page.waitForFunction(({ key, hash }) => {
+      const reader = document.querySelector('iframe.visible').contentDocument;
+      return reader.querySelector('article')?.dataset.pageKey === key && reader.location.hash === hash;
+    }, target);
     await frame.locator('[data-previous]').click();
     await frame.locator('.title-text').filter({ hasText: firstTitle.split(' — ')[0] }).waitFor();
+  }
+  const catalog = frame.locator('a[data-catalog]').first();
+  if (await catalog.count()) {
+    await catalog.click();
+    await page.locator('#resume').click();
+    await library.waitFor();
   }
   const hide = frame.locator('[data-answers-toggle]');
   const exercise = await hide.count();
@@ -181,7 +195,7 @@ async function checkLibrary(browser, file, docs, expected, isolated, partial) {
 
   const direct = await openOffline(browser, isolated, issues);
   assert.equal(await direct.locator('html[data-reader]').count(), 1);
-  assert.equal(await direct.locator('iframe, [data-library], [data-previous], #catalog, input[type=file]').count(), 0);
+  assert.equal(await direct.locator('iframe, [data-library], [data-previous], #catalog, input[type=file], a[data-chapter][href], a[data-catalog][href]').count(), 0);
   await fits(direct);
   await direct.click('[data-settings-open]');
   await direct.click('[data-scale="up"]');

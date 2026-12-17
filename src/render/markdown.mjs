@@ -3,7 +3,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { markdownParser, plainText, fenceLanguage } from './parser.mjs';
-import { chapterKey, documentLink, outline } from './navigation.mjs';
+import { chapterKey, resolveLink, outline } from './navigation.mjs';
 import { renderImage, svgFigure } from './figures.mjs';
 import { escapeHtml, hasArabic, textDirection } from './html.mjs';
 import { icon } from './icons.mjs';
@@ -374,7 +374,7 @@ export async function createRenderer({ figures, outputs: destinations, mathBreak
       wordCount += text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
       for (const child of t.children ?? []) {
         if (child.type === 'link_open') {
-          child.attrSet('href', documentLink(child, { srcPath, outputs, getAnchors, sourceRoot, companionRoot, root }));
+          resolveLink(child, { srcPath, outputs, getAnchors, sourceRoot, companionRoot, root });
         } else if (child.type === 'image') {
           const src = child.attrGet('src');
           const alt = plainText(child);

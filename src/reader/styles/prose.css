@@ -190,14 +190,14 @@
   font-style: italic;
 }
 
-.doc a {
+.doc a[href] {
   color: var(--accent);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
   text-decoration-color: color-mix(in oklab, var(--accent) 45%, transparent);
 }
 
-.doc a:hover {
+.doc a[href]:hover {
   text-decoration-color: currentColor;
 }
 

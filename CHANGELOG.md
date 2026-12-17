@@ -2,8 +2,11 @@
 
 ## 2026.12.9 · Build 10
 
-- Keep isolated CJK and Emoji characters readable through the reader's local system fallback when no bundled face covers them.
-- Rebuild the complete 351-document personal library without rejecting otherwise valid sources for a missing optional glyph.
+- Preserve chapter and catalog text in standalone readers. Activate links only inside a library with matching pages, including links to published HTML headings.
+- Track reference-style images in listed documents using the same Markdown parser and local path checks as rendering. Ignore image examples inside code.
+- Check configured fallback fonts again after replacement and report uncovered glyphs before creating an incomplete offline edition.
+- Distinguish repeated titles in search results with a selected heading or document number, without exposing folder names.
+- Exercise chapter identity, catalog return and renamed standalone pages during library verification.
 
 ## 2026.12.8 · Build 9
 

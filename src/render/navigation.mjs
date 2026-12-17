@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { isWithin } from '../config.mjs';
+import { ENTRY, isWithin } from '../config.mjs';
 import { plainText } from './parser.mjs';
 
 const reserved = ['top', 'content', 'contents', 'contents-title', 'reading-settings',
@@ -67,22 +67,28 @@ export const chapterKey = file => createHash('sha256').update(file.split(path.se
 
 const published = new WeakMap();
 const publishedPages = (outputs) => {
-  if (!published.has(outputs)) published.set(outputs, new Set(outputs.values()));
+  if (!published.has(outputs)) published.set(outputs, new Map(Array.from(outputs, ([source, page]) => [page, source])));
   return published.get(outputs);
 };
 
 // A link may name the Markdown source or, from a page that sits beside the published
 // tree (a catalog), the published HTML itself. Both become the same chapter link.
-export function documentLink(link, { srcPath, outputs, getAnchors, sourceRoot, companionRoot, root }) {
+function documentLink(link, { srcPath, outputs, getAnchors, sourceRoot, companionRoot, root }) {
   const href = link.attrGet('href');
   if (/^(?:[a-z][\w+.-]*:|\/)/i.test(href)) return href;
   const [, file, query, fragment] = href.match(/^([^?#]*)(\?[^#]*)?(#.*)?$/);
-  const target = file ? path.resolve(path.dirname(srcPath), decodeURIComponent(file)) : srcPath;
+  let target = file ? path.resolve(path.dirname(srcPath), decodeURIComponent(file)) : srcPath;
   let result = '';
   if (file) {
     if (!outputs?.has(srcPath)) return href;
     const page = root && /\.html$/i.test(target) ? path.relative(root, target) : null;
-    let destination = outputs.get(target) ?? (publishedPages(outputs).has(page) ? page : undefined);
+    if (page === ENTRY && !query && !fragment) {
+      link.attrSet('data-catalog', '');
+      return null;
+    }
+    if (page) target = publishedPages(outputs).get(page) ?? target;
+    if (target === srcPath && !query) return documentLinkFragment(fragment || '#top', getAnchors(target));
+    let destination = outputs.get(target);
     if (destination) {
       link.attrSet('data-chapter', chapterKey(destination));
     } else {
@@ -93,11 +99,25 @@ export function documentLink(link, { srcPath, outputs, getAnchors, sourceRoot, c
     result = path.relative(path.dirname(outputs.get(srcPath)), destination)
       .split(path.sep).map(encodeURIComponent).join('/') || '.';
   }
-  let hash = fragment ?? '';
+  const hash = fragment ? documentLinkFragment(fragment, getAnchors(target)) : '';
+  return result + (query ?? '') + hash;
+}
+
+function documentLinkFragment(fragment, anchors) {
+  let hash = fragment;
   if (hash.length > 1) {
-    const anchors = getAnchors(target);
     const key = decodeURIComponent(hash.slice(1));
     if (anchors && !anchors.ids.has(key) && anchors.aliases.has(key)) hash = '#' + encodeURIComponent(anchors.aliases.get(key));
   }
-  return result + (query ?? '') + hash;
+  return hash;
+}
+
+// Anchors without href preserve the author's words even with scripts disabled.
+// Only the library can activate them after matching a verified edition.
+export function resolveLink(link, context) {
+  const href = documentLink(link, context);
+  if (href === null || link.attrGet('data-chapter')) {
+    link.attrs.splice(link.attrIndex('href'), 1);
+    if (href !== null) link.attrSet('data-destination', href);
+  } else link.attrSet('href', href);
 }

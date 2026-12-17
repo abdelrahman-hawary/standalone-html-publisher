@@ -277,7 +277,9 @@ test('listed pages include their local image assets in the build fingerprint', a
   });
   const image = path.join(root, 'content', 'diagram.svg');
   fs.writeFileSync(image, '<svg/>');
-  fs.writeFileSync(path.join(root, 'content', 'guide.md'), '# Guide\n\n![Diagram](diagram.svg)\n');
+  fs.writeFileSync(path.join(root, 'content', 'sample.png'), 'not embedded');
+  fs.writeFileSync(path.join(root, 'content', 'guide.md'),
+    '# Guide\n\n![Diagram][map]\n\n[map]: diagram.svg\n\n`![Literal](sample.png)`');
   const { inputDigest } = await import('../src/stage.mjs');
   const config = loadConfig({ config: file, out: path.join(root, 'stage') });
   const entries = (await import('../src/collection.mjs')).sourceFiles(config);
@@ -289,4 +291,17 @@ test('listed pages include their local image assets in the build fingerprint', a
   assert.throws(() => checkOutputRoot(unsafe, unsafe.stage), /source directory/);
   const publishedStage = loadConfig({ config: file, out: path.join(root, 'published', 'stage') });
   assert.throws(() => checkOutputRoot(publishedStage, publishedStage.stage), /publication directory/);
+});
+
+test('listed Markdown cannot be read through a directory alias outside its source', t => {
+  const { root, config } = fixture(t, { collections: [{ files: ['alias/guide.md'] }] });
+  fs.symlinkSync(path.join(fixture(t, {}).root, 'content'), path.join(root, 'content', 'alias'));
+  assert.throws(() => discoverDocuments(loadConfig({ config })), /outside|escapes/);
+});
+
+test('the library entry point is reserved even on case-insensitive target volumes', t => {
+  for (const files of [['library.md'], ['Library.html/guide.md']]) {
+    const { config } = fixture(t, { collections: [{ destination: '', files }] });
+    assert.throws(() => loadConfig({ config }), /reserved for the library/);
+  }
 });

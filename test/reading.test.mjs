@@ -35,7 +35,7 @@ test('inline remote images fail closed, just like block images', async () => {
 test('reference links follow the output mapping and preserve fragments', async () => {
   const outputs = new Map([['/docs/one.md', 'A/one.html'], ['/docs/ch 2.md', 'B/Part 2.html']]);
   const { html } = await page('# T\n\n[Next][chapter]\n\n[chapter]: ch%202.md#part', { outputs });
-  assert.match(html, /href="..\/B\/Part%202.html#part"/);
+  assert.match(html, /data-destination="..\/B\/Part%202.html#part"/);
 });
 
 test('indented listings and fenced info strings retain source code', async () => {
@@ -110,4 +110,16 @@ test('a nested HTML tree can keep companion media at the collection root', async
   assert.match(adjusted.html, /href="..\/..\/Audio"/);
   assert.match(adjusted.html, /href="https:\/\/example.org\/a"/);
   await assert.rejects(page('# T\n\n[Other](../elsewhere.pdf)', { outputs, companionRoot: '.' }), /outside/);
+});
+
+test('published paths resolve fragments against the source and keep the catalog optional', async () => {
+  const outputs = new Map([['/docs/one.md', 'one.html'], ['/docs/source/two.md', 'pages/two.html']]);
+  const book = await createRenderer({ outputs });
+  const options = { root: '/docs', sourceRoot: '/docs' };
+  await book({ ...options, srcPath: '/docs/source/two.md', markdown: '# Two\n\n## More + Details' });
+  const { html } = await book({ ...options, srcPath: '/docs/one.md',
+    markdown: '# One\n\n[Browse](Library.html) [Next](pages/two.html#more--details) [Missing](other.html)' });
+  assert.match(html, /<a data-catalog="">Browse<\/a>/);
+  assert.match(html, /data-destination="pages\/two.html#more-details"/);
+  assert.match(html, /href="other.html"/);
 });
