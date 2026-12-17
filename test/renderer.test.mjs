@@ -28,6 +28,25 @@ test('section links remain unique and use non-interactive labels', async () => {
   assert.doesNotMatch(contents.at(-1).html, /<a\b/);
 });
 
+test('standalone readers hide library-only links until the library verifies them', async (t) => {
+  const source = path.join(sourceRoot, 'one.md');
+  const target = path.join(sourceRoot, 'two.md');
+  const standalone = await createRenderer({ outputs: new Map([[source, 'one.html'], [target, 'two.html']]) });
+  const result = await standalone({
+    srcPath: source,
+    sourceRoot,
+    root: sourceRoot,
+    markdown: '# One\n\n[Next](two.md)',
+  });
+  const browser = await firefox.launch();
+  t.after(() => browser.close());
+  const tab = await browser.newPage();
+  await tab.setContent(page({ page: result, heading: { title: 'One' }, collection, config: templateConfig, theme: collectionTheme(collection) }));
+  const link = tab.locator('a[data-chapter]');
+  assert.equal(await link.count(), 1);
+  assert.equal(await link.isHidden(), true);
+});
+
 test('Arabic blocks and runs retain their characters and reading direction', async () => {
   const { html } = await render({
     srcPath: path.join(sourceRoot, 'input.md'),
@@ -183,7 +202,7 @@ test('a lettered answer under a bold question stem is an answer', async () => {
 
 test('the reading sheet widens only for content that needs it', async () => {
   const { sheetWidth } = await import('../src/render/page.mjs');
-  const none = { figure: 0, margin: 0, code: 0, table: 0 };
+  const none = { figure: 0, code: 0, table: 0 };
   assert.equal(sheetWidth({ layout: none }), 40.5);
   assert.equal(sheetWidth({ layout: { ...none, code: 100 } }), 54);
   assert.equal(sheetWidth({ layout: { ...none, figure: 200 } }), 64);

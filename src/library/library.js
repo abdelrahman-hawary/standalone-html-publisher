@@ -49,7 +49,7 @@
     const course = text('.doc-course span:last-child');
     let title = [text('.title-text'), text('.title-sub')].filter(Boolean).join(' — ');
     let label = text('.title-label');
-    const prefix = title.match(/^((?:Lab|Lecture|Chapter|Practical|Sheet|Topic)(?: [0-9A-Za-z–]+)?) [—–] (.+)$/i);
+    const prefix = title.match(/^((?:Lab|Lecture|Chapter|Practical|Sheet|Topic|Part|Unit|Module|Stage|Block|Appendix)(?: [0-9A-Za-z–]+)?) [—–] (.+)$/i);
     if (!label && prefix) {
       label = prefix[1];
       title = prefix[2];
@@ -248,6 +248,7 @@
           link.replaceWith(...link.childNodes);
           continue;
         }
+        link.hidden = false;
         link.addEventListener('click', event => {
           event.preventDefault();
           open(target, link.hash || '#top');

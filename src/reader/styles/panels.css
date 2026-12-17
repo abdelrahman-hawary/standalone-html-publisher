@@ -149,6 +149,7 @@
 
 .toc-list a[aria-current] {
   background: var(--accent-surface);
+  box-shadow: inset 3px 0 var(--accent);
   font-weight: 600;
   color: var(--accent);
 }
@@ -427,10 +428,6 @@
 [data-filtering] .toc-branch {
   grid-template-rows: 1fr;
   visibility: visible;
-}
-
-.toc-list a[aria-current] {
-  box-shadow: inset 3px 0 var(--accent);
 }
 
 :dir(rtl).toc-list a[aria-current] {

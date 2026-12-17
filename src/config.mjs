@@ -40,6 +40,12 @@ const records = (value, label) => list(value, label).map((item, i) => record(ite
 
 export const ENGINES = ['chromium', 'firefox', 'webkit'];
 
+/** The library entry point at the collection root, outside the inventory of Markdown pages. */
+export const ENTRY = 'Library.html';
+
+/** The published name of a listed Markdown file. */
+export const htmlName = (name) => name.replace(/\.(?:md|markdown)$/i, '.html');
+
 /** The configuration file: --config, $PUBLISHER_CONFIG, ./publisher.json, then the user config. */
 function configPath(explicit) {
   const workspaceConfig = path.resolve('publisher.json');
@@ -77,23 +83,40 @@ export function loadConfig({ config, library, out } = {}) {
     for (const mode of ['light', 'dark']) {
       if (!/^#[\dA-F]{6}$/i.test(accent[mode])) throw new Error(`${code} ${mode} accent must be a six-digit hex color`);
     }
+    // A file list names single pages, such as a catalog beside nested collections. Only
+    // those files are read and installed, so their folders may hold other collections.
+    const files = entry.files == null ? null : list(entry.files, 'collection files').map((name) => {
+      relativeLocation(name, 'collection file');
+      if (!/\.(?:md|markdown)$/i.test(name)) throw new Error(`${code}: list Markdown files only`);
+      return name;
+    });
+    if (files && !files.length) throw new Error(`${code}: list one or more files`);
+    const location = (key, fallback) => entry[key] === undefined ? fallback
+      : relativeLocation(entry[key], `${code} ${key}`, { empty: Boolean(files) });
+    // Without a folder, a rule keeps the source subfolder; "" places pages at the top.
     const rules = records(entry.rules ?? [], 'collection rules').map((rule) => ({
       pattern: new RegExp(text(rule.match, 'rule match'), 'u'),
-      folder: rule.folder ?? '',
+      folder: rule.folder ?? null,
       name: rule.name == null ? null : text(rule.name, 'rule name'),
       label: rule.label == null ? null : text(rule.label, 'rule label'),
     }));
-    return { code, title, directory, accent, rules };
+    if (files && rules.some(rule => rule.folder !== null || rule.name !== null)) {
+      throw new Error(`${code}: listed files keep their names; rules may only add labels`);
+    }
+    return { code, title, directory, accent, rules, files, source: location('source', source), destination: location('destination', destination) };
   });
   if (!collections.length || new Set(collections.map(c => c.code.toLowerCase())).size !== collections.length) {
     throw new Error('Provide one or more collections with unique codes');
   }
-  const sources = collections.map(c => path.join(root, c.directory, source));
-  const destinations = collections.map(c => path.join(root, c.directory, destination));
-  const directories = [...sources, ...destinations];
-  if (directories.some((dir, i) => directories.some((other, j) => i !== j && isWithin(dir, other)))) {
+  // Directory collections own whole trees; file collections own exactly their files.
+  const areas = collections.flatMap(c => c.files
+    ? c.files.flatMap(name => [path.join(root, c.directory, c.source, name),
+      path.join(root, c.directory, c.destination, htmlName(name))]).map(file => ({ file, tree: false }))
+    : [c.source, c.destination].map(dir => ({ file: path.join(root, c.directory, dir), tree: true })));
+  if (areas.some((a, i) => areas.some((b, j) => i !== j && (a.tree ? isWithin(a.file, b.file) : a.file === b.file)))) {
     throw new Error('Source and publication directories must not overlap');
   }
+  if (areas.some(({ file }) => file === path.join(root, ENTRY))) throw new Error(`${ENTRY} is reserved for the library`);
   const mathBreaks = Object.fromEntries(['display', 'inline'].map(kind => [
     kind,
     records(raw.mathBreaks?.[kind] ?? [], `mathBreaks.${kind}`).map(point => ({

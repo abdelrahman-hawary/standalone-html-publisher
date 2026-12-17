@@ -1,9 +1,10 @@
 // The library lives at the collection root, outside the inventory of Markdown-derived pages.
 import fs from 'node:fs';
 import path from 'node:path';
+import { ENTRY } from '../config.mjs';
 import { readStamp, sha256, stampMatches } from '../stage.mjs';
 
-export const ENTRY = 'Library.html';
+export { ENTRY };
 export const SIGNATURE = '<!DOCTYPE html>\n<!-- Standalone HTML Publisher: local library -->';
 
 export function existingLibrary(root, { ignoreUnmanaged = false } = {}) {

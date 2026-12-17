@@ -70,6 +70,7 @@ async function buildLocked(config, options) {
           srcPath: doc.srcPath,
           sourceRoot: doc.sourceRoot,
           companionRoot: config.companions === 'collection' ? doc.collection.directory || '.' : null,
+          root: config.root,
           accent: doc.collection.accent.light,
         });
       } catch (error) {

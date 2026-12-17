@@ -33,7 +33,7 @@
 .figure-frame img {
   display: block;
   width: 100%;
-  min-width: min(var(--fig-floor, 0px), var(--fig-w));
+  min-width: 0;
   height: auto;
 }
 

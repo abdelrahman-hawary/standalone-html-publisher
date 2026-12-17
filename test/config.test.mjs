@@ -270,3 +270,23 @@ test('verification presets and extended asset types are bound to the build', asy
   fs.writeFileSync(config, JSON.stringify({ fallbackFonts: [{ file: '../font.ttf', license: 'license.txt' }] }));
   assert.throws(() => loadConfig({ config }), /font asset/);
 });
+
+test('listed pages include their local image assets in the build fingerprint', async t => {
+  const { root, config: file } = fixture(t, {
+    collections: [{ code: 'CAT', files: ['guide.md'], source: 'content', destination: 'published' }],
+  });
+  const image = path.join(root, 'content', 'diagram.svg');
+  fs.writeFileSync(image, '<svg/>');
+  fs.writeFileSync(path.join(root, 'content', 'guide.md'), '# Guide\n\n![Diagram](diagram.svg)\n');
+  const { inputDigest } = await import('../src/stage.mjs');
+  const config = loadConfig({ config: file, out: path.join(root, 'stage') });
+  const entries = (await import('../src/collection.mjs')).sourceFiles(config);
+  assert.deepEqual(entries.map(({ file: source }) => path.basename(source)), ['guide.md', 'diagram.svg']);
+  const before = inputDigest(config, entries);
+  fs.appendFileSync(image, ' ');
+  assert.notEqual(inputDigest(config, entries), before);
+  const unsafe = loadConfig({ config: file, out: path.join(root, 'content', 'stage') });
+  assert.throws(() => checkOutputRoot(unsafe, unsafe.stage), /source directory/);
+  const publishedStage = loadConfig({ config: file, out: path.join(root, 'published', 'stage') });
+  assert.throws(() => checkOutputRoot(publishedStage, publishedStage.stage), /publication directory/);
+});

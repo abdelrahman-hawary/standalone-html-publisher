@@ -1,8 +1,8 @@
 {
   "name": "standalone-html-publisher",
-  "version": "2026.12.7",
+  "version": "2026.12.8",
   "release": {
-    "build": 8
+    "build": 9
   },
   "private": true,
   "description": "Publish Markdown books, references and study guides as self-contained offline HTML, verified in Chromium, Firefox and WebKit before publication.",

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.8 · Build 9
+
+- Track local image assets referenced by listed pages so staged builds expire when a diagram changes.
+- Keep library-only chapter links out of independent readers until the library verifies their targets.
+- Harden selected-file validation and refuse staging inside source or publication trees.
+- Preserve nested collection folders and support direct links to published HTML pages beside a catalog.
+
 ## 2026.12.7 · Build 8
 
 - Keep the author’s figure number in the caption, accessible control and expanded view. Unnumbered figures retain automatic labels.

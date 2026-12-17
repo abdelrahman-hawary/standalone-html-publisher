@@ -65,7 +65,15 @@ export function outline(tokens, env) {
 // Match opaque keys inside the verified pages. The standalone reader needs no lookup.
 export const chapterKey = file => createHash('sha256').update(file.split(path.sep).join('/')).digest('hex');
 
-export function documentLink(link, { srcPath, outputs, getAnchors, sourceRoot, companionRoot }) {
+const published = new WeakMap();
+const publishedPages = (outputs) => {
+  if (!published.has(outputs)) published.set(outputs, new Set(outputs.values()));
+  return published.get(outputs);
+};
+
+// A link may name the Markdown source or, from a page that sits beside the published
+// tree (a catalog), the published HTML itself. Both become the same chapter link.
+export function documentLink(link, { srcPath, outputs, getAnchors, sourceRoot, companionRoot, root }) {
   const href = link.attrGet('href');
   if (/^(?:[a-z][\w+.-]*:|\/)/i.test(href)) return href;
   const [, file, query, fragment] = href.match(/^([^?#]*)(\?[^#]*)?(#.*)?$/);
@@ -73,7 +81,8 @@ export function documentLink(link, { srcPath, outputs, getAnchors, sourceRoot, c
   let result = '';
   if (file) {
     if (!outputs?.has(srcPath)) return href;
-    let destination = outputs.get(target);
+    const page = root && /\.html$/i.test(target) ? path.relative(root, target) : null;
+    let destination = outputs.get(target) ?? (publishedPages(outputs).has(page) ? page : undefined);
     if (destination) {
       link.attrSet('data-chapter', chapterKey(destination));
     } else {

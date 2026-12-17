@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { outputTarget } from './output.mjs';
+import { listedOutputs } from './collection.mjs';
 import { sha256 } from './stage.mjs';
 import { ENTRY } from './library/publication.mjs';
 
@@ -39,8 +40,9 @@ function discard(directory) {
 }
 
 function target(config, relative) {
-  const allowed = relative === ENTRY || (relative.endsWith('.html') && config.collections.some(
-    c => relative.startsWith(path.join(c.directory, config.destination) + path.sep)));
+  const allowed = relative === ENTRY || (relative.endsWith('.html') && config.collections.some(c => c.files
+    ? listedOutputs(c).includes(relative)
+    : relative.startsWith(path.join(c.directory, c.destination) + path.sep)));
   if (!allowed) throw new Error(`Invalid publication target: ${relative}`);
   const { file, existing } = outputTarget(config.root, relative);
   const bytes = existing ? fs.readFileSync(file) : null;
