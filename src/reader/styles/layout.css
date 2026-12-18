@@ -119,15 +119,6 @@
   background: var(--accent);
 }
 
-.reading-time {
-  display: flex;
-  align-items: center;
-  gap: 0.45em;
-  margin: 1.18em 0 0;
-  font: 500 0.74em/1.4 var(--sans);
-  color: var(--ink3);
-}
-
 /* The course the document belongs to, set quietly above the title: it identifies the page on
    screen, in print and when saved, where the toolbar is absent. */
 .doc-course {

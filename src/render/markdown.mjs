@@ -374,16 +374,12 @@ export async function createRenderer({ figures, outputs: destinations, mathBreak
       }
       return outlines.get(file);
     }
-    let wordCount = 0;
     // Figures need a browser (Mermaid rendering, drawing measurement), so they are prepared first.
     let images = 0;
     let diagrams = 0;
     let number = 0;
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
-      // Count visible prose and listings, never URLs, markup or encoded image bytes.
-      const text = t.type === 'inline' ? plainText(t) : ['fence', 'code_block'].includes(t.type) ? t.content : '';
-      wordCount += text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
       for (const child of t.children ?? []) {
         if (child.type === 'link_open') {
           resolveLink(child, { srcPath, outputs, getAnchors, sourceRoot, companionRoot, root, chapterLinks, sourceLinks });
@@ -436,7 +432,7 @@ export async function createRenderer({ figures, outputs: destinations, mathBreak
       else contents.at(-1).children.push(entry);
     }
     return {
-      wordCount, chapter: outputs?.has(srcPath) ? chapterKey(outputs.get(srcPath)) : '',
+      chapter: outputs?.has(srcPath) ? chapterKey(outputs.get(srcPath)) : '',
       heading: env.heading, titleHtml, html, contents, layout, hasMath: env.hasMath, hasAnswers: env.hasAnswers,
       hasArabic: hasArabic(markdown), hasFigures: images + diagrams > 0,
     };

@@ -6,8 +6,8 @@ Download the versioned source archive and `SHA256SUMS` from the [same release](h
 
 ```sh
 sha256sum --ignore-missing --check SHA256SUMS &&
-  tar -xzf standalone-html-publisher-2026.12.10.tar.gz &&
-  cd standalone-html-publisher-2026.12.10 &&
+  tar -xzf standalone-html-publisher-2026.12.11.tar.gz &&
+  cd standalone-html-publisher-2026.12.11 &&
   npm ci --ignore-scripts &&
   npx --no-install playwright-core install chromium firefox webkit &&
   node src/cli.mjs --version

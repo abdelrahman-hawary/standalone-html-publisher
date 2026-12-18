@@ -114,7 +114,6 @@ export function renderPage({ collection, config, heading, page, fontCss, notices
     ? settingsKey + '-answers-' + createHash('sha256').update(JSON.stringify([collection.code, heading, body])).digest('hex')
     : '';
   const toc = contentsPanel(contents);
-  const minutes = Math.max(1, Math.ceil((page.wordCount ?? 0) / 220));
   const needsViewer = hasFigures || hasMath;
   const script = `\n${READER}(${needsViewer ? VIEWER : 'null'});\n`;
   const tools = [
@@ -162,7 +161,6 @@ ${toc}
 <header class="doc-head">
 <p class="doc-course"><span class="doc-code" translate="no">${icon('book-open', 17)}${esc(collection.code)}</span> <span>${esc(collection.title)}</span></p>
 <h1 class="title">${label ? label + ' ' : ''}<span class="title-text"${textDirection(heading.title) === 'rtl' && direction !== 'rtl' ? ' lang="ar" dir="rtl"' : ' dir="auto"'}>${!config.headingPattern && page.titleHtml || esc(heading.title)}</span>${subtitle ? ' ' + subtitle : ''}</h1>
-<p class="reading-time" lang="en" dir="ltr">${icon('clock', 15)}About ${minutes} min read</p>
 </header>
 <main class="doc flow" id="content" tabindex="-1">
 ${body}

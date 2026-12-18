@@ -240,7 +240,7 @@ test('SQL syntax templates are highlighted and keep their brackets', async () =>
   assert.match(html, /<div class="code-bar"><span class="code-lang">SQL<\/span>/);
 });
 
-test('the document header names the course and the title, with a separate reading estimate', async () => {
+test('the document header names the course and the title without a reading estimate', async () => {
   const markdown = '# Example\n\n## One\n\nText.\n\n## Two\n\nMore text.';
   const html = page({
     collection, config: templateConfig, heading: { title: 'Example', label: 'Lecture 01' },
@@ -249,7 +249,8 @@ test('the document header names the course and the title, with a separate readin
   });
   const head = html.match(/<header class="doc-head">([\s\S]*?)<\/header>/)[1];
   assert.match(head, /<p class="doc-course"><span class="doc-code" translate="no"><svg[^>]*>[\s\S]*?<\/svg>TEST<\/span> <span>Test collection<\/span><\/p>\s*<h1 class="title">/);
-  assert.match(head, /About 1 min read/);
+  assert.doesNotMatch(head, /About \d+ min read|reading estimate/i);
+  assert.doesNotMatch(html, /About \d+ min read|reading estimate/i);
   assert.doesNotMatch(head, /sections/);
   assert.match(html, /<span class="pop-meta"[^>]*>2 sections<\/span>/);
 });

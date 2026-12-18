@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.11 · Build 12
+
+- Remove the reading-duration presentation, calculation, styles and related references from generated pages.
+- Keep the page data model focused on content, layout and reader navigation.
+
 ## 2026.12.10 · Build 11
 
 - Keep syntax highlighting reproducible under CPU load. Preserve very long lines as plain code.
@@ -33,7 +38,7 @@
 - Publish linked books and reference material. Resolve Markdown destinations after filename mapping, retain page anchors, keep companion files in their existing folders and check chapter and section targets in the browser.
 - Read footnotes in place, follow backlinks, display task lists, and render inline keyboard keys, subscripts and superscripts. Preserve formatted titles and opening material.
 - Embed JPEG, WebP and GIF images alongside PNG and SVG, including inside paragraphs. Load additional Shiki grammars on demand. Accept indented listings and fence metadata.
-- Refresh the dark indigo and light pearl palettes. Filter the outline by heading, switch themes from the toolbar and see a reading estimate separate from the title.
+- Refresh the dark indigo and light pearl palettes. Filter the outline by heading and switch themes from the toolbar.
 - Verify large collections with an explicit two-width profile. The full interaction, contrast, font and reflow checks remain the default. Check local font additions and image changes against the staged manifest.
 - Ship a source archive with locked dependencies and public examples. CI installs it in a fresh directory and compares the generated documents byte for byte.
 
